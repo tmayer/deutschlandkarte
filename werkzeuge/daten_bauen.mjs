@@ -1,0 +1,190 @@
+// Builds the slim data files for the MapLibre prototype.
+//
+//   cd werkzeuge && npm install && node daten_bauen.mjs
+//
+// Reads the original TopoJSON files in ../topojson and writes
+//   ../daten/laender_kreise.json  (states + counties, one topology)
+//   ../daten/gemeinden/<RS>.json  (municipalities per state, loaded lazily)
+//   ../daten/suche.json           (search index of all areas)
+//
+// What it does:
+//   - keeps only land areas (GF = 4); water areas of the North Sea, Baltic Sea
+//     and Lake Constance are dropped
+//   - merges municipalities that are split into several parts (same RS)
+//   - keeps only the properties the map uses
+//   - precomputes a label point (pole of inaccessibility of the largest part)
+//     and the bounding box of each area
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as topojsonClient from "topojson-client";
+import * as topojsonServer from "topojson-server";
+import polylabel from "polylabel";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const src = (name) => path.join(here, "..", "topojson", name);
+const out = (name) => path.join(here, "..", "daten", name);
+
+function readTopology(file) {
+  const topology = JSON.parse(fs.readFileSync(src(file), "utf8"));
+  const [objectName] = Object.keys(topology.objects);
+  return { topology, object: topology.objects[objectName] };
+}
+
+const round = (value, digits = 4) => Math.round(value * 10 ** digits) / 10 ** digits;
+
+function ringArea(ring) {
+  let sum = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    sum += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1]);
+  }
+  return Math.abs(sum / 2);
+}
+
+function polygonsOf(geometry) {
+  if (geometry.type === "Polygon") return [geometry.coordinates];
+  if (geometry.type === "MultiPolygon") return geometry.coordinates;
+  return [];
+}
+
+function labelPointOf(geometry) {
+  const polygons = polygonsOf(geometry);
+  let best = null;
+  let bestArea = -1;
+  for (const polygon of polygons) {
+    const area = ringArea(polygon[0]);
+    if (area > bestArea) {
+      bestArea = area;
+      best = polygon;
+    }
+  }
+  if (!best) return null;
+  // Longitude degrees are shorter than latitude degrees in Germany; scale x so
+  // that polylabel measures distances roughly in true proportions.
+  const k = Math.cos((51 * Math.PI) / 180);
+  const scaled = best.map((ring) => ring.map(([x, y]) => [x * k, y]));
+  const [x, y] = polylabel(scaled, 0.0005);
+  return [round(x / k), round(y)];
+}
+
+function bboxOf(geometry) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const polygon of polygonsOf(geometry)) {
+    for (const [x, y] of polygon[0]) {
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  }
+  return [round(minX), round(minY), round(maxX), round(maxY)];
+}
+
+function areaKm2(geometry) {
+  // Rough planar area, good enough to rank labels by size.
+  const k = Math.cos((51 * Math.PI) / 180) * 111.32;
+  let sum = 0;
+  for (const polygon of polygonsOf(geometry)) {
+    sum += ringArea(polygon[0]) - polygon.slice(1).reduce((s, r) => s + ringArea(r), 0);
+  }
+  return Math.round(sum * k * 110.57);
+}
+
+// Merges all geometries that share the same key into one geometry and returns
+// GeoJSON features with slim properties.
+function landFeatures({ topology, object }, keep) {
+  const groups = new Map();
+  for (const geometry of object.geometries) {
+    const props = geometry.properties;
+    if (props.GF != null && props.GF !== 4) continue;
+    const key = String(props.RS);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(geometry);
+  }
+  const features = [];
+  for (const [key, geometries] of groups) {
+    const geometry = geometries.length === 1
+      ? topojsonClient.feature(topology, geometries[0]).geometry
+      : topojsonClient.merge(topology, geometries);
+    const properties = keep(geometries[0].properties, key);
+    properties.LP = labelPointOf(geometry);
+    properties.BB = bboxOf(geometry);
+    properties.KM = areaKm2(geometry);
+    features.push({ type: "Feature", id: key, properties, geometry });
+  }
+  return features;
+}
+
+function writeTopology(file, collections) {
+  const objects = {};
+  for (const [name, features] of Object.entries(collections)) {
+    objects[name] = { type: "FeatureCollection", features };
+  }
+  const topology = topojsonServer.topology(objects, 5e4);
+  fs.mkdirSync(path.dirname(out(file)), { recursive: true });
+  fs.writeFileSync(out(file), JSON.stringify(topology));
+  const size = (fs.statSync(out(file)).size / 1024 / 1024).toFixed(2);
+  const counts = Object.entries(collections).map(([n, f]) => `${n}: ${f.length}`).join(", ");
+  console.log(`${file}: ${size} MB (${counts})`);
+}
+
+const stateNames = new Map(
+  readTopology("germany_states.json").object.geometries.filter((g) => g.properties.GF === 4).map((g) => [String(g.properties.RS), g.properties.GEN])
+);
+
+const counties = landFeatures(readTopology("germany_counties_with_kfz_full_v2.json"), (p) => ({
+  RS: p.RS,
+  GEN: p.GEN,
+  BEZ: p.BEZ,
+  KFZ: p.KFZ ? String(p.KFZ).trim() : "",
+}));
+
+// States are merged from the counties so that their borders match exactly
+// and share arcs in the topology.
+const countySource = readTopology("germany_counties_with_kfz_full_v2.json");
+const countyLand = countySource.object.geometries.filter((g) => g.properties.GF === 4);
+const states = [];
+for (const rs of [...new Set(countyLand.map((g) => String(g.properties.RS).slice(0, 2)))].sort()) {
+  const geometry = topojsonClient.merge(
+    countySource.topology,
+    countyLand.filter((g) => String(g.properties.RS).startsWith(rs))
+  );
+  states.push({
+    type: "Feature",
+    id: rs,
+    properties: { RS: rs, GEN: stateNames.get(rs), LP: labelPointOf(geometry), BB: bboxOf(geometry), KM: areaKm2(geometry) },
+    geometry,
+  });
+}
+
+const municipalities = landFeatures(readTopology("germany_municipalities_with_wiki.json"), (p) => {
+  const props = { RS: p.RS, GEN: p.GEN };
+  if (p.WI) {
+    // Some slugs in the source are URL-encoded, others are not.
+    const slug = String(p.WI).trim();
+    try {
+      props.WI = decodeURIComponent(slug).replace(/_/g, " ");
+    } catch {
+      props.WI = slug.replace(/_/g, " ");
+    }
+  }
+  return props;
+});
+
+writeTopology("laender_kreise.json", { states, counties });
+// One municipality file per state, so the map only loads what is in view.
+fs.rmSync(out("gemeinden"), { recursive: true, force: true });
+for (const state of states) {
+  const own = municipalities.filter((f) => f.properties.RS.startsWith(state.id));
+  writeTopology(`gemeinden/${state.id}.json`, { municipalities: own });
+}
+
+// Search index: every state, county and municipality with its label point
+// and bounding box. Loaded the first time the search box is used.
+const level = { states: 0, counties: 1, municipalities: 2 };
+const index = Object.entries({ states, counties, municipalities }).flatMap(([name, features]) =>
+  features.map((f) => [f.properties.GEN, f.properties.RS, level[name], f.properties.BB])
+);
+fs.writeFileSync(out("suche.json"), JSON.stringify(index));
+console.log(`suche.json: ${(fs.statSync(out("suche.json")).size / 1024).toFixed(0)} KB (${index.length} entries)`);
