@@ -37,3 +37,10 @@ python3 -m http.server 8773
 ```
 
 Dann http://localhost:8773/prototyp.html öffnen.
+
+## Deploy
+
+Jeder Push auf `main`, der `prototyp.html`, `daten/` oder `deploy/` ändert, spielt die
+Karte per GitHub Actions nach IONOS (`/tools/deutschlandkarte`, dort als `index.html`).
+Siehe `.github/workflows/deploy.yml`. Benötigt die Repo-Secrets `IONOS_SFTP_HOST`,
+`IONOS_SFTP_USER` und `IONOS_SFTP_PASSWORD`.

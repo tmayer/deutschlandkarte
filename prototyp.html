@@ -327,6 +327,9 @@
     // set relative to the zoom at which all of Germany fits the screen, so
     // a large monitor does not start out at county level.
     // ------------------------------------------------------------------
+    // Replaced by the commit hash on deploy, so browsers fetch fresh data.
+    const VERSION = "dev";
+
     let Z1 = 6.6;
     let Z2 = 9.0;
     const FADE = 0.35;
@@ -421,7 +424,7 @@
     // ------------------------------------------------------------------
     // Fetch our data right away and draw as soon as the style is ready,
     // without waiting for the base map tiles ("load" would wait for them).
-    const topologyRequest = fetch("daten/laender_kreise.json").then((r) => r.json());
+    const topologyRequest = fetch(`daten/laender_kreise.json?v=${VERSION}`).then((r) => r.json());
     map.once("style.load", async () => {
       // The base map should only give orientation: drop its labels and borders,
       // our own layers name the areas.
@@ -709,7 +712,7 @@
     function loadMunicipalities(stateId) {
       if (municipalityLoads.has(stateId)) return municipalityLoads.get(stateId);
       $("loading").classList.add("on");
-      const promise = fetch(`daten/gemeinden/${stateId}.json`)
+      const promise = fetch(`daten/gemeinden/${stateId}.json?v=${VERSION}`)
         .then((r) => r.json())
         .then((topology) => {
           const fc = topojson.feature(topology, topology.objects.municipalities);
@@ -1003,7 +1006,7 @@
       const query = normalize($("search").value.trim());
       if (!query) return showResults([]);
       if (!searchIndex) {
-        searchIndex = await fetch("daten/suche.json").then((r) => r.json());
+        searchIndex = await fetch(`daten/suche.json?v=${VERSION}`).then((r) => r.json());
         searchIndex.forEach((entry) => entry.push(normalize(entry[0])));
       }
       const scored = [];

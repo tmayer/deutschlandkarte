@@ -1,0 +1,108 @@
+# Prüft die Karte bei jedem Push und spielt sie bei Änderungen auf main per SFTP nach IONOS.
+# Auf dem Server liegt danach:
+#   /tools/deutschlandkarte/index.html   (= prototyp.html)
+#   /tools/deutschlandkarte/daten/…
+#   /tools/deutschlandkarte/.htaccess    (Kompression, Caching)
+# Benötigte Secrets (Settings → Secrets and variables → Actions), dieselben wie bei Deutschlandreise:
+#   IONOS_SFTP_HOST         z. B. access-1234567890.webspace-host.com
+#   IONOS_SFTP_USER         SFTP-Benutzer aus dem IONOS-Kundenbereich
+#   IONOS_SFTP_PASSWORD     zugehöriges Passwort
+# Optional:
+#   IONOS_TARGET_DIR        Zielordner auf dem Webspace (Standard: /tools/deutschlandkarte)
+# Fehlen die Zugangsdaten, wird der Deploy mit einer Warnung übersprungen.
+# Der Hostschlüssel des Servers ist unten als Fingerabdruck fest eingetragen (öffentliche Information).
+# Ändert IONOS den Schlüssel, bricht der Deploy ab; dann neuen Wert prüfen mit:
+#   ssh-keyscan -t ed25519 <host> | ssh-keygen -lf -
+name: Prüfen und deployen
+
+on:
+  push:
+    branches: [main]
+    paths: ['prototyp.html', 'daten/**', 'deploy/**', '.github/workflows/deploy.yml']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-ionos-deutschlandkarte
+  cancel-in-progress: false
+
+jobs:
+  pruefen:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: JavaScript-Syntax der Seite
+        run: |
+          # Den Inline-Script-Block (ohne src) herausziehen und prüfen.
+          awk '/<script>/{f=1;next}/<\/script>/{f=0}f' prototyp.html > /tmp/seite.js
+          node --check /tmp/seite.js
+      - name: Daten sind gültiges JSON
+        run: for f in daten/*.json daten/gemeinden/*.json; do node -e "JSON.parse(require('fs').readFileSync('$f'))" || { echo "::error::$f ist kein gültiges JSON"; exit 1; }; done
+      - name: Für jedes Bundesland gibt es eine Gemeindedatei
+        run: |
+          for rs in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16; do
+            [ -f "daten/gemeinden/$rs.json" ] || { echo "::error::daten/gemeinden/$rs.json fehlt – bitte 'cd werkzeuge && node daten_bauen.mjs' ausführen."; exit 1; }
+          done
+
+  deployen:
+    needs: pruefen
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    environment: ionos
+    steps:
+      - name: Zugangsdaten vorhanden?
+        id: check
+        env:
+          HOST: ${{ secrets.IONOS_SFTP_HOST }}
+          USER: ${{ secrets.IONOS_SFTP_USER }}
+          PASS: ${{ secrets.IONOS_SFTP_PASSWORD }}
+        run: |
+          if [ -n "$HOST" ] && [ -n "$USER" ] && [ -n "$PASS" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::IONOS-Secrets fehlen noch – Deploy übersprungen."
+          fi
+      - uses: actions/checkout@v5
+        if: steps.check.outputs.ok == 'true'
+      - name: lftp installieren
+        if: steps.check.outputs.ok == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+      - name: Hostschlüssel holen und prüfen
+        if: steps.check.outputs.ok == 'true'
+        env:
+          HOST: ${{ secrets.IONOS_SFTP_HOST }}
+          FINGERPRINT: SHA256:1gx2w8Rtv3wCgi7Jh8myf/KVd72cRQbow03UP8P095Q   # ED25519-Schlüssel des IONOS-SFTP-Servers
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -t ed25519 -p 22 "$HOST" 2>/dev/null > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          got=$(ssh-keygen -lf ~/.ssh/known_hosts | awk '{print $2}')
+          echo "Server: $got"
+          [ "$got" = "$FINGERPRINT" ] || { echo "::error::Hostschlüssel des Servers ($got) passt nicht zum eingetragenen Fingerabdruck. Nichts hochgeladen."; exit 1; }
+      - name: Seite zusammenstellen
+        if: steps.check.outputs.ok == 'true'
+        run: |
+          mkdir -p site
+          cp prototyp.html site/index.html
+          cp -R daten site/daten
+          cp deploy/.htaccess site/.htaccess
+          # Versionsnummer gegen veraltete Browser-Caches
+          sed -i "s/const VERSION = \"dev\";/const VERSION = \"${GITHUB_SHA::8}\";/" site/index.html
+          grep -o 'const VERSION = "[^"]*"' site/index.html
+      - name: Per SFTP hochladen
+        if: steps.check.outputs.ok == 'true'
+        env:
+          HOST: ${{ secrets.IONOS_SFTP_HOST }}
+          USER: ${{ secrets.IONOS_SFTP_USER }}
+          LFTP_PASSWORD: ${{ secrets.IONOS_SFTP_PASSWORD }}
+          DIR_SECRET: ${{ secrets.IONOS_TARGET_DIR }}
+        run: |
+          DIR="${DIR_SECRET:-/tools/deutschlandkarte}"
+          echo "Ziel: $DIR"
+          # Nur hochladen/aktualisieren, nichts auf dem Server löschen.
+          lftp --env-password -u "$USER" "sftp://$HOST" -e "
+            set sftp:auto-confirm no;
+            set net:max-retries 2;
+            mkdir -pf '$DIR';
+            mirror --reverse --verbose --exclude-glob .DS_Store site/ '$DIR/';
+            quit"
