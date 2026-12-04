@@ -1,4 +1,4 @@
-# Served from /tools/deutschlandkarte on IONOS.
+# Served from /deutschland on IONOS (https://th-mayer.com/deutschland/).
 
 # Compress the JSON data (TopoJSON shrinks to about a third).
 <IfModule mod_deflate.c>

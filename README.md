@@ -42,6 +42,6 @@ Dann http://localhost:8773/ öffnen.
 ## Deploy
 
 Jeder Push auf `main`, der `index.html`, `daten/` oder `deploy/` ändert, spielt die
-Karte per GitHub Actions nach IONOS (`/tools/deutschlandkarte`).
+Karte per GitHub Actions nach IONOS (`/deutschland`, https://th-mayer.com/deutschland/).
 Siehe `.github/workflows/deploy.yml`. Benötigt die Repo-Secrets `IONOS_SFTP_HOST`,
 `IONOS_SFTP_USER` und `IONOS_SFTP_PASSWORD`.

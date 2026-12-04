@@ -1,14 +1,14 @@
 # Prüft die Karte bei jedem Push und spielt sie bei Änderungen auf main per SFTP nach IONOS.
 # Auf dem Server liegt danach:
 #   /tools/deutschlandkarte/index.html
-#   /tools/deutschlandkarte/daten/…
-#   /tools/deutschlandkarte/.htaccess    (Kompression, Caching)
+#   /deutschland/daten/…
+#   /deutschland/.htaccess    (Kompression, Caching)
 # Benötigte Secrets (Settings → Secrets and variables → Actions), dieselben wie bei Deutschlandreise:
 #   IONOS_SFTP_HOST         z. B. access-1234567890.webspace-host.com
 #   IONOS_SFTP_USER         SFTP-Benutzer aus dem IONOS-Kundenbereich
 #   IONOS_SFTP_PASSWORD     zugehöriges Passwort
 # Optional:
-#   IONOS_TARGET_DIR        Zielordner auf dem Webspace (Standard: /tools/deutschlandkarte)
+#   IONOS_TARGET_DIR        Zielordner auf dem Webspace (Standard: /deutschland)
 # Fehlen die Zugangsdaten, wird der Deploy mit einer Warnung übersprungen.
 # Der Hostschlüssel des Servers ist unten als Fingerabdruck fest eingetragen (öffentliche Information).
 # Ändert IONOS den Schlüssel, bricht der Deploy ab; dann neuen Wert prüfen mit:
@@ -97,7 +97,7 @@ jobs:
           LFTP_PASSWORD: ${{ secrets.IONOS_SFTP_PASSWORD }}
           DIR_SECRET: ${{ secrets.IONOS_TARGET_DIR }}
         run: |
-          DIR="${DIR_SECRET:-/tools/deutschlandkarte}"
+          DIR="${DIR_SECRET:-/deutschland}"
           echo "Ziel: $DIR"
           # Nur hochladen/aktualisieren, nichts auf dem Server löschen.
           lftp --env-password -u "$USER" "sftp://$HOST" -e "
