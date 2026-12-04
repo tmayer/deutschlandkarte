@@ -1,1128 +1,1265 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Deutschlandkarte</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" />
   <style>
     :root {
-      color-scheme: dark;
-      --bg-gradient: radial-gradient(circle at 25% 20%, #0f172a, #020617 65%);
-      --surface: rgba(15, 23, 42, 0.78);
-      --border: rgba(148, 163, 184, 0.35);
-      --accent: #38bdf8;
-      --text-primary: #f8fafc;
-      --text-secondary: #cbd5f5;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: rgba(15, 23, 42, 0.1);
+      --card: rgba(255, 255, 255, 0.9);
+      --accent: #2563eb;
+      --radius: 14px;
+      font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: var(--ink);
     }
 
-    * {
-      box-sizing: border-box;
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    #map { position: fixed; inset: 0; }
+    button { font: inherit; color: inherit; }
+
+    .card {
+      background: var(--card);
+      backdrop-filter: blur(14px) saturate(1.4);
+      -webkit-backdrop-filter: blur(14px) saturate(1.4);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
     }
 
-    html,
-    body {
-      min-height: 100%;
-      height: 100vh;
-      margin: 0;
-      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-      background: var(--bg-gradient);
-      color: var(--text-primary);
-    }
-
-      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-      background: var(--bg-gradient);
-      color: var(--text-primary);
-    }
-
-    #app {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-    }
-
-    #map {
-      position: absolute;
-      inset: 0;
-      z-index: 0;
-    }
-
-    #overlay {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: 400;
-    }
-
-    svg.overlay {
-      position: absolute;
-      overflow: visible;
-      pointer-events: none;
-    }
-
-    svg.overlay .feature {
-      fill: rgba(56, 189, 248, 0.18);
-      stroke: rgba(148, 163, 184, 0.65);
-      stroke-width: 1;
-      cursor: pointer;
-      pointer-events: auto;
-      transition: fill 0.2s ease, stroke 0.2s ease;
-    }
-
-    svg.overlay .feature:hover {
-      fill: rgba(56, 189, 248, 0.35);
-      stroke: var(--accent);
-    }
-
-    svg.overlay .feature.selected,
-    svg.overlay .feature.selected.municipality-level {
-      fill: rgba(248, 113, 113, 0.35);
-      stroke: #fecaca;
-    }
-
-    svg.overlay .germany-mask {
-      fill: rgba(15, 23, 42, 0.55);
-      pointer-events: none;
-    }
-
-    svg.overlay .label {
-      pointer-events: auto;
-      transition: opacity 0.15s ease;
-    }
-
-    svg.overlay .label.hidden {
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    svg.overlay .label-name {
-      fill: #5d7088;
-      stroke: white;
-      stroke-width: 3;
-      paint-order: stroke fill;
-      font-weight: 600;
-      text-anchor: middle;
-      dominant-baseline: middle;
-      transition: fill 0.15s ease, stroke 0.15s ease;
-    }
-
-    svg.overlay .label.plate-mode .label-name {
-      display: none;
-    }
-
-    svg.overlay .label-plate {
-      display: none;
-    }
-
-    svg.overlay .label.plate-mode .label-plate {
-      display: block;
-    }
-
-    svg.overlay .label-plate rect.plate-bg {
-      fill: #f8fafc;
-      stroke: none;
-    }
-
-    svg.overlay .label-plate .plate-stripe {
-      fill: #003399;
-      stroke: none;
-    }
-
-    svg.overlay .label-plate rect.plate-outline {
-      fill: none;
-      stroke: rgba(15, 23, 42, 0.7);
-      stroke-width: 2;
-      stroke-linejoin: round;
-    }
-
-    svg.overlay .label-plate text {
-      dominant-baseline: middle;
-    }
-
-    svg.overlay .label-plate text.plate-text {
-      fill: #0f172a;
-      font-weight: 700;
-      text-anchor: middle;
-      letter-spacing: 0.1em;
-    }
-
-    svg.overlay .label-plate text.plate-eu,
-    svg.overlay .label-plate text.plate-d {
-      fill: #ffffff;
-      text-anchor: middle;
-      font-weight: 600;
-    }
-
-    svg.overlay .label.hovered .label-name {
-      fill: #1d4ed8;
-      stroke: #ffffff;
-    }
-
-    svg.overlay .label.hovered .label-plate rect.plate-outline {
-      stroke: #2563eb;
-      stroke-width: 3;
-    }
-
-    .custom-map-controls .leaflet-control-button {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.05rem;
-      font-weight: 600;
-      color: #0f172a;
-      border-color: rgba(148, 163, 184, 0.35);
-    }
-
-    .custom-map-controls .leaflet-control-button.toggle-active {
-      background: rgba(148, 163, 184, 0.25);
-      color: #1e293b;
-    }
-
-    .custom-map-controls .leaflet-control-button.leaflet-disabled {
-      color: rgba(15, 23, 42, 0.35);
-      pointer-events: none;
-      border-color: rgba(148, 163, 184, 0.35);
-    }
-
-    .custom-map-controls .leaflet-control-button.hidden-control {
-      display: none;
-    }
-
-    .info-panel {
-      position: absolute;
-      bottom: 1.2rem;
-      left: 1.2rem;
-      max-width: min(420px, 80vw);
-      padding: 0.8rem 1rem;
-      border-radius: 0.9rem;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(10px);
-      box-shadow: 0 18px 36px rgba(15, 23, 42, 0.4);
+    /* ---------- left column: search + panel ---------- */
+    #side {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      width: 340px;
+      max-height: calc(100% - 24px);
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
-      z-index: 1100;
-    }
-
-    .info-panel.hidden-panel {
-      display: none;
-    }
-
-    .info-panel.show-on-mobile {
-      display: flex;
-    }
-
-    .info-panel strong {
-      color: var(--text-primary);
-      font-size: 1rem;
-    }
-
-    .info-panel span {
-      color: var(--text-secondary);
-      font-size: 0.85rem;
-      line-height: 1.4;
-    }
-
-    .loading {
-      position: absolute;
-      inset: 0;
-      display: grid;
-      place-items: center;
-      background: rgba(2, 6, 23, 0.55);
-      backdrop-filter: blur(4px);
-      z-index: 1050;
-      transition: opacity 0.3s ease;
-    }
-
-    .loading.hidden {
-      opacity: 0;
+      gap: 8px;
+      z-index: 2;
       pointer-events: none;
     }
+    #side > * { pointer-events: auto; }
 
-    .spinner {
-      width: 52px;
-      height: 52px;
+    #search-box { position: relative; }
+    #search {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      padding: 12px 14px 12px 38px;
+      font-size: 15px;
+      outline: none;
+      color: var(--ink);
+    }
+    #search-box::before {
+      content: "";
+      position: absolute;
+      left: 14px;
+      top: 14px;
+      width: 13px;
+      height: 13px;
+      border: 2px solid var(--muted);
       border-radius: 50%;
-      border: 4px solid rgba(148, 163, 184, 0.35);
-      border-top-color: var(--accent);
-      animation: spin 0.8s linear infinite;
+    }
+    #search-box::after {
+      content: "";
+      position: absolute;
+      left: 26px;
+      top: 29px;
+      width: 6px;
+      height: 2px;
+      background: var(--muted);
+      transform: rotate(45deg);
+    }
+    #results {
+      list-style: none;
+      margin: 0;
+      padding: 4px;
+      border-top: 1px solid var(--line);
+      max-height: 50vh;
+      overflow: auto;
+    }
+    #results:empty { display: none; }
+    #results li {
+      padding: 8px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    #results li[aria-selected="true"], #results li:hover { background: rgba(37, 99, 235, 0.09); }
+    #results .sub { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+    #panel {
+      padding: 14px 16px 16px;
+      overflow: auto;
+      min-height: 0;
+    }
+    #levels {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: rgba(15, 23, 42, 0.06);
+      border-radius: 10px;
+      padding: 3px;
+      margin-bottom: 12px;
+    }
+    #levels button {
+      border: 0;
+      background: transparent;
+      padding: 6px 4px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--muted);
+      transition: background 0.25s, color 0.25s, box-shadow 0.25s;
+    }
+    #levels button.active {
+      background: #fff;
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15);
+    }
+    #crumbs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    #crumbs button {
+      border: 0;
+      background: none;
+      padding: 2px 4px;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--accent);
+    }
+    #crumbs button:hover { background: rgba(37, 99, 235, 0.09); }
+    #crumbs .sep { opacity: 0.5; }
+    #title { font-size: 22px; font-weight: 700; margin: 2px 0 2px; line-height: 1.2; }
+    #meta { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    #plates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    #plates:empty { display: none; }
+    .plate {
+      display: inline-flex;
+      align-items: stretch;
+      border: 1.5px solid #111;
+      border-radius: 4px;
+      background: #fff;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.06em;
+      overflow: hidden;
+    }
+    .plate::before {
+      content: "D";
+      background: #1d4ed8;
+      color: #fff;
+      font-size: 9px;
+      padding: 8px 3px 0;
+      letter-spacing: 0;
+    }
+    .plate span { padding: 2px 8px; }
+    #wiki { margin-top: 12px; font-size: 14px; line-height: 1.5; }
+    #wiki:empty { display: none; }
+    #wiki img {
+      float: right;
+      width: 84px;
+      height: 84px;
+      object-fit: cover;
+      border-radius: 10px;
+      margin: 2px 0 6px 10px;
+    }
+    #wiki p {
+      margin: 0;
+      display: -webkit-box;
+      -webkit-line-clamp: 6;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    #wiki a { display: inline-block; margin-top: 6px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13px; }
+    #grip { display: none; }
+    #hint { margin-top: 12px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+    #hint:empty { display: none; }
+    kbd {
+      font: 11px/1 ui-monospace, monospace;
+      border: 1px solid var(--line);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      padding: 2px 4px;
+      background: #fff;
     }
 
-    @keyframes spin {
-      to {
-        transform: rotate(360deg);
-      }
+    /* ---------- tooltip ---------- */
+    #tip {
+      position: fixed;
+      z-index: 3;
+      pointer-events: none;
+      padding: 6px 10px;
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.88);
+      color: #fff;
+      font-size: 13px;
+      white-space: nowrap;
+      transform: translate(14px, 14px);
+      opacity: 0;
+      transition: opacity 0.12s;
     }
+    #tip.on { opacity: 1; }
+    #tip small { display: block; opacity: 0.7; font-size: 11px; }
 
-    @media (max-width: 640px) {
-      .info-panel {
-        display: none;
-      }
+    /* ---------- right toolbar ---------- */
+    .tools button {
+      width: 29px;
+      height: 29px;
+      border: 0;
+      background: #fff;
+      cursor: pointer;
+      font-size: 15px;
+      line-height: 29px;
+      display: block;
+      padding: 0;
+    }
+    .tools button + button { border-top: 1px solid #ddd; }
+    .tools button[aria-pressed="true"] { background: #dbeafe; }
+    .tools button:disabled { opacity: 0.35; cursor: default; }
 
-      .info-panel.show-on-mobile {
+    #loading {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      padding: 8px 14px;
+      font-size: 13px;
+      z-index: 2;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    #loading.on { opacity: 1; }
+
+    /* ---------- small screens: panel becomes a bottom sheet ---------- */
+    @media (max-width: 700px) {
+      #side { top: 8px; left: 8px; right: 8px; width: auto; bottom: 8px; max-height: none; justify-content: space-between; }
+      #panel {
+        max-height: 42vh;
         display: flex;
+        flex-direction: column;
+        padding-top: 0;
+        transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+        will-change: transform;
       }
+      #panel.dragging { transition: none; }
+      #panel.collapsed { overflow: hidden; }
+      #levels { order: 10; margin: 12px 0 0; }
+      #grip {
+        display: block;
+        flex: none;
+        height: 22px;
+        margin: 0 -16px;
+        cursor: grab;
+        touch-action: none;
+      }
+      #grip::before {
+        content: "";
+        display: block;
+        width: 38px;
+        height: 5px;
+        margin: 8px auto 0;
+        border-radius: 3px;
+        background: rgba(15, 23, 42, 0.22);
+      }
+      #crumbs, #title, #meta { touch-action: none; }
+      #title { font-size: 19px; }
+      #wiki img { width: 64px; height: 64px; }
+      #wiki p { -webkit-line-clamp: 4; }
+      #tip { display: none; }
+      .desktop-only { display: none; }
+      .maplibregl-ctrl-top-right { top: 56px; }
+      .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }
+      #loading { bottom: auto; top: 70px; }
     }
-
   </style>
 </head>
 <body>
-  <div id="app">
-    <div id="map" role="application" aria-label="Drilldown map of Germany"></div>
-    <div id="overlay"></div>
+  <div id="map"></div>
 
-    <div class="info-panel" id="info-panel">
-      <strong id="info-title">Bundesländer</strong>
-      <span id="info-detail">Klicke auf ein Land</span>
+  <div id="side">
+    <div id="search-box" class="card">
+      <input id="search" type="search" placeholder="Ort, Kreis oder Land suchen" autocomplete="off" spellcheck="false"
+             role="combobox" aria-expanded="false" aria-controls="results" />
+      <ul id="results" role="listbox"></ul>
     </div>
-
-    <div class="loading hidden" id="loading">
-      <div class="spinner" aria-hidden="true"></div>
-    </div>
+    <section id="panel" class="card" aria-live="polite">
+      <div id="grip" role="button" tabindex="0" aria-label="Info-Feld ein- oder ausklappen"></div>
+      <div id="levels" role="group" aria-label="Ebene">
+        <button data-level="states">Länder</button>
+        <button data-level="counties">Kreise</button>
+        <button data-level="municipalities">Gemeinden</button>
+      </div>
+      <nav id="crumbs" aria-label="Pfad"></nav>
+      <h2 id="title">Deutschland</h2>
+      <div id="meta"></div>
+      <div id="plates"></div>
+      <div id="wiki"></div>
+      <div id="hint"></div>
+    </section>
   </div>
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <div id="tip"></div>
+  <div id="loading" class="card">Gemeinden werden geladen …</div>
+
+  <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
   <script>
-    const WIKIPEDIA_BASE_URL = "https://de.wikipedia.org/wiki/";
-    const LEVELS = {
-      states: {
-        file: "topojson/germany_states.json",
-        label: "Bundesländer",
-        instruction: "Klicke auf ein Land, um die Stadt-/Landkreise anzuzeigen",
-        next: "counties",
-        prefixLength: 2,
-      },
-      counties: {
-        file: "topojson/germany_counties_with_kfz_full_v2.json",
-        label: "Stadt-/Landkreise",
-        instruction: "Klicke auf einen Kreis, um die Gemeinden anzuzeigen",
-        next: "municipalities",
-        prefixLength: 5,
-      },
-      municipalities: {
-        file: "topojson/germany_municipalities_with_wiki.json",
-        label: "Gemeinden",
-        instruction: "Klicke zurück, um eine Ebene höher zu kommen",
-        next: null,
-        prefixLength: 12,
-      },
+    // ------------------------------------------------------------------
+    // Semantic zoom: below Z1 the map shows states, between Z1 and Z2
+    // counties, above Z2 municipalities. The layers cross-fade around
+    // these zoom levels instead of switching on click. Both thresholds are
+    // set relative to the zoom at which all of Germany fits the screen, so
+    // a large monitor does not start out at county level.
+    // ------------------------------------------------------------------
+    // Replaced by the commit hash on deploy, so browsers fetch fresh data.
+    const VERSION = "dev";
+
+    let Z1 = 6.6;
+    let Z2 = 9.0;
+    const FADE = 0.35;
+    const GERMANY_BOUNDS = [[5.87, 47.27], [15.04, 55.06]];
+    const FONT = ["Noto Sans Regular"];
+    const FONT_BOLD = ["Noto Sans Bold"];
+    const LEVELS = ["states", "counties", "municipalities"];
+    const FILL = { states: "state-fill", counties: "county-fill", municipalities: "muni-fill" };
+    const SOURCE = { states: "states", counties: "counties", municipalities: "municipalities" };
+
+    const STATE_COLORS = {
+      "01": "#5eead4", "02": "#f472b6", "03": "#86efac", "04": "#fb7185",
+      "05": "#fcd34d", "06": "#c4b5fd", "07": "#fdba74", "08": "#fda4af",
+      "09": "#93c5fd", "10": "#bef264", "11": "#f87171", "12": "#fde68a",
+      "13": "#a5b4fc", "14": "#6ee7b7", "15": "#f0abfc", "16": "#fbbf24",
+    };
+    const stateColor = ["match", ["slice", ["get", "RS"], 0, 2],
+      ...Object.entries(STATE_COLORS).flat(), "#cbd5e1"];
+
+    const BEZ_SHORT = {
+      "Landkreis": "Lkr.",
+      "Kreis": "Kreis",
+      "Kreisfreie Stadt": "Stadt",
+      "Stadtkreis": "Stadtkreis",
     };
 
-    const infoPanel = document.getElementById("info-panel");
-    const infoTitle = document.getElementById("info-title");
-    const infoDetail = document.getElementById("info-detail");
-    const loadingEl = document.getElementById("loading");
-    let homeControlButton;
-    let backControlButton;
-    let labelControlButton;
-    let plateControlButton;
-    let infoControlButton;
-    let infoPanelVisible = true;
-    const COUNTY_LABEL_MODES = {
-      NAME: "name",
-      PLATE: "plate",
-    };
-    let countyLabelMode = COUNTY_LABEL_MODES.NAME;
+    // ------------------------------------------------------------------
+    // Data
+    // ------------------------------------------------------------------
+    const byId = { states: new Map(), counties: new Map(), municipalities: new Map() };
+    const municipalityFeatures = [];
+    const municipalityLoads = new Map();
+    let searchIndex = null;
 
-    const map = L.map("map", {
-      minZoom: 5,
-      maxZoom: 13,
-      zoomControl: true,
-      zoomSnap: 0.25,
-      zoomDelta: 0.5,
-      wheelPxPerZoomLevel: 90,
-      attributionControl: false,
-      preferCanvas: true,
-    }).setView([51.1657, 10.4515], 6);
+    const focus = { state: null, county: null, municipality: null };
+    let hovered = null;
+    let platesOn = false;
+    let labelsOn = true;
+    let sheetCollapsed = false; // bottom sheet on small screens
+    let dragOffset = null;
 
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd",
-      maxZoom: 25,
-      attribution:
-        '&copy; <a href=\"https://www.openstreetmap.org/\">OpenStreetMap</a> contributors &copy; <a href=\"https://carto.com/\">CARTO</a>',
-    }).addTo(map);
+    const $ = (id) => document.getElementById(id);
+    const isSmall = () => window.matchMedia("(max-width: 700px)").matches;
+    const fmt = new Intl.NumberFormat("de-DE");
 
-    const overlayPane = map.getPanes().overlayPane;
-    const svg = d3.select(overlayPane)
-      .append("svg")
-      .attr("class", "overlay leaflet-zoom-animated");
-    const root = svg.append("g");
-    const maskLayer = root.append("path").attr("class", "germany-mask").attr("fill-rule", "evenodd");
-    const featureLayer = root.append("g").attr("class", "feature-layer");
-    const labelLayer = root.append("g").attr("class", "label-layer");
-
-    const projector = d3.geoTransform({
-      point: function (lng, lat) {
-        const point = map.latLngToLayerPoint([lat, lng]);
-        this.stream.point(point.x, point.y);
-      },
+    const startedWithoutHash = !location.hash;
+    const map = new maplibregl.Map({
+      container: "map",
+      style: "https://tiles.openfreemap.org/styles/positron",
+      bounds: GERMANY_BOUNDS,
+      fitBoundsOptions: { padding: framePadding() },
+      minZoom: 3.8,
+      maxZoom: 15,
+      maxBounds: [[-25, 35], [45, 66]],
+      hash: true,
+      attributionControl: { compact: true },
+      dragRotate: false,
+      pitchWithRotate: false,
     });
+    map.touchZoomRotate.disableRotation();
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
-    const path = d3.geoPath().projection(projector);
-
-    let labelsVisible = true;
-    let isUserDraggingMap = false;
-    let dragEndedAt = 0;
-    const DRAG_CLICK_THRESHOLD = 250; // milliseconds to treat a recent drag as non-click
-
-    const cache = {};
-    const topoSource = {};
-    let displayedFeatures = [];
-    let activeCode = null;
-    let history = [];
-    let currentView = { level: "states", prefix: null, name: "Germany" };
-    let germanyMaskFeature = null;
-
-    map.on("move zoom moveend zoomend viewreset", () => window.requestAnimationFrame(syncOverlay));
-    map.on("dragstart", () => {
-      isUserDraggingMap = true;
-    });
-    map.on("dragend", () => {
-      dragEndedAt = performance.now();
-      isUserDraggingMap = false;
-    });
-    window.addEventListener("resize", () => {
-      map.invalidateSize();
-      syncOverlay();
-      updateInfoPanelVisibility();
-    });
-
-    const toolbarControl = L.control({ position: "topleft" });
-    toolbarControl.onAdd = () => {
-      const container = L.DomUtil.create("div", "leaflet-bar custom-map-controls");
-      homeControlButton = createControlButton(container, "🏠", "Zur Startansicht");
-      backControlButton = createControlButton(container, "↩", "Eine Ebene zurück");
-      labelControlButton = createControlButton(container, "🏷️", "Labels ausblenden");
-      plateControlButton = createControlButton(container, "🚘", "Kfz-Kennzeichen anzeigen");
-      infoControlButton = createControlButton(container, "ℹ️", "Information ausblenden");
-      L.DomEvent.disableClickPropagation(container);
-      L.DomEvent.disableScrollPropagation(container);
-      return container;
-    };
-    toolbarControl.addTo(map);
-    bindToolbarEvents();
-    updateLabelToggleUI();
-    updatePlateToggleUI();
-    updateLabelVisibility();
-    infoPanelVisible = window.innerWidth > 640;
-    updateInfoPanelVisibility();
-    updateInfoToggleUI();
-
-    if (infoPanel) {
-      ["click", "pointerdown", "pointerup", "touchstart", "touchend"].forEach((type) => {
-        infoPanel.addEventListener(
-          type,
-          (event) => {
-            event.stopPropagation();
-            if (typeof event.stopImmediatePropagation === "function") {
-              event.stopImmediatePropagation();
-            }
-          },
-          { passive: true }
-        );
-      });
-    }
-
-    function codeFor(feature) {
-      return String(feature.properties.RS || feature.properties.AGS || feature.properties.ID_1 || "");
-    }
-
-    function nameFor(feature) {
-      return feature.properties.GEN || feature.properties.NAME || "Unbenannt";
-    }
-
-    function wikipediaLinkFor(feature) {
-      const value = feature?.properties?.WI;
-      if (value == null) {
-        return "";
+    function framePadding() {
+      if (isSmall()) {
+        const panel = document.getElementById("panel");
+        const visible = panel ? panel.offsetHeight - sheetOffset() : 200;
+        return { top: 70, bottom: visible + 24, left: 24, right: 24 };
       }
-      const slug = String(value).trim();
-      if (!slug) {
-        return "";
-      }
-      if (/^https?:\/\//i.test(slug)) {
-        return slug;
-      }
-      return `${WIKIPEDIA_BASE_URL}${slug}`;
+      return { top: 40, bottom: 40, left: 380, right: 70 };
     }
 
-    function openWikipediaTab(link) {
-      const href = typeof link === "string" ? link.trim() : "";
-      if (!href) return;
-      const newWindow = window.open(href, "_blank", "noopener,noreferrer");
-      if (newWindow && typeof newWindow.focus === "function") {
-        newWindow.focus();
+    // ------------------------------------------------------------------
+    // Toolbar on the right
+    // ------------------------------------------------------------------
+    class Tools {
+      onAdd() {
+        const el = document.createElement("div");
+        el.className = "maplibregl-ctrl maplibregl-ctrl-group tools";
+        el.innerHTML = `
+          <button id="t-home" title="Ganz Deutschland">⌂</button>
+          <button id="t-up" title="Eine Ebene hoch (Esc)">↑</button>
+          <button id="t-plates" title="Kfz-Kennzeichen anzeigen" aria-pressed="false">🚘</button>
+          <button id="t-labels" title="Beschriftung ausblenden" aria-pressed="true">Aa</button>`;
+        return el;
       }
+      onRemove() {}
     }
+    map.addControl(new Tools(), "top-right");
 
-    function licensePlateFor(feature) {
-      const value = feature?.properties?.KFZ;
-      return value && String(value).trim().length ? String(value).trim() : "";
-    }
-
-    function primaryLicensePlateFor(feature) {
-      const fullValue = licensePlateFor(feature);
-      if (!fullValue) {
-        return "";
-      }
-      const [primary] = fullValue.split(/\s+/);
-      return primary || "";
-    }
-
-    function isCoarsePointerDevice() {
-      if (window.matchMedia) {
-        try {
-          if (window.matchMedia("(pointer: coarse)").matches) {
-            return true;
-          }
-        } catch (error) {}
-      }
-      return navigator.maxTouchPoints > 0 || navigator.msMaxTouchPoints > 0;
-    }
-
-    function infoContentFor(feature) {
-      const name = nameFor(feature);
-      if (currentView.level === "counties") {
-        const plate = licensePlateFor(feature);
-        if (countyLabelMode === COUNTY_LABEL_MODES.PLATE && plate) {
-          return {
-            title: plate,
-            detail: name,
-            link: "",
-          };
+    // ------------------------------------------------------------------
+    // Setup once the base style is ready
+    // ------------------------------------------------------------------
+    // Fetch our data right away and draw as soon as the style is ready,
+    // without waiting for the base map tiles ("load" would wait for them).
+    const topologyRequest = fetch(`daten/laender_kreise.json?v=${VERSION}`).then((r) => r.json());
+    map.once("style.load", async () => {
+      // The base map should only give orientation: drop its labels and borders,
+      // our own layers name the areas.
+      for (const layer of map.getStyle().layers) {
+        if (layer.type === "symbol" || layer["source-layer"] === "boundary") {
+          map.removeLayer(layer.id);
         }
-        return {
-          title: name,
-          detail: plate ? `KFZ: ${plate}` : "",
-          link: "",
-        };
       }
-      if (currentView.level === "municipalities") {
-        return {
-          title: name,
-          detail: "",
-          link: wikipediaLinkFor(feature),
-        };
+
+      const topology = await topologyRequest;
+      const states = topojson.feature(topology, topology.objects.states);
+      const counties = topojson.feature(topology, topology.objects.counties);
+      states.features.forEach((f) => byId.states.set(f.properties.RS, f));
+      counties.features.forEach((f) => byId.counties.set(f.properties.RS, f));
+
+      map.addImage("plate", makePlateImage(), {
+        pixelRatio: 2,
+        stretchX: [[36, 112]],
+        stretchY: [[16, 32]],
+        content: [32, 8, 116, 40],
+      });
+
+      // The panel has its final size only now; fit Germany around it again.
+      renderPanel();
+      if (startedWithoutHash) map.fitBounds(GERMANY_BOUNDS, { padding: framePadding(), duration: 0 });
+      const home = map.cameraForBounds(GERMANY_BOUNDS, { padding: framePadding() });
+      if (home) {
+        Z1 = Math.min(7.6, Math.max(5.4, home.zoom + 0.9));
+        Z2 = Z1 + 2.4;
       }
+
+      addSources(states, counties, topojson.merge(topology, topology.objects.states.geometries));
+      addLayers();
+      bindEvents();
+      // Rendered features are needed to find the area at the centre.
+      map.once("idle", syncFocusToView);
+      renderPanel();
+      updateLevelButtons();
+      loadMunicipalitiesInView();
+      dataReady();
+    });
+
+    function labelPoints(features) {
       return {
-        title: name,
-        detail: "",
-        link: "",
+        type: "FeatureCollection",
+        features: features.map((f) => ({
+          type: "Feature",
+          properties: {
+            RS: f.properties.RS,
+            GEN: f.properties.GEN,
+            KM: f.properties.KM,
+            PLATE: (f.properties.KFZ || "").split(/\s+/)[0] || "",
+          },
+          geometry: { type: "Point", coordinates: f.properties.LP },
+        })),
       };
     }
 
-    function restoreLevelInfo() {
-      const meta = LEVELS[currentView.level];
-      setInfoTitle(formatViewTitle(meta, currentView));
-      setInfoDetail(meta.instruction);
+    function addSources(states, counties, germany) {
+      const polygons = germany.type === "Polygon" ? [germany.coordinates] : germany.coordinates;
+      const mask = {
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "Polygon",
+          coordinates: [[[-30, 30], [50, 30], [50, 75], [-30, 75], [-30, 30]], ...polygons.map((p) => p[0])],
+        },
+      };
+      map.addSource("mask", { type: "geojson", data: mask });
+      map.addSource("states", { type: "geojson", data: states, promoteId: "RS" });
+      map.addSource("counties", { type: "geojson", data: counties, promoteId: "RS" });
+      map.addSource("municipalities", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+        promoteId: "RS",
+      });
+      map.addSource("state-labels", { type: "geojson", data: labelPoints(states.features) });
+      map.addSource("county-labels", { type: "geojson", data: labelPoints(counties.features) });
+      map.addSource("muni-labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     }
 
-    function createControlButton(container, symbol, title) {
-      const button = L.DomUtil.create("a", "leaflet-control-button", container);
-      button.href = "#";
-      button.setAttribute("role", "button");
-      button.setAttribute("aria-label", title);
-      button.title = title;
-      button.innerHTML = `<span aria-hidden="true">${symbol}</span>`;
-      return button;
+    // Opacity that fades in around `from` and out around `to` (zoom levels).
+    function band(from, to, value) {
+      const stops = ["interpolate", ["linear"], ["zoom"]];
+      if (from != null) stops.push(from - FADE, 0, from + FADE, value);
+      else stops.push(0, value);
+      if (to != null) stops.push(to - FADE, value, to + FADE, 0);
+      return stops;
     }
 
-    function bindToolbarEvents() {
-      if (homeControlButton) {
-        L.DomEvent.on(homeControlButton, "click", (event) => {
-          L.DomEvent.stop(event);
-          goHome();
+    const active = ["any",
+      ["boolean", ["feature-state", "hover"], false],
+      ["boolean", ["feature-state", "selected"], false]];
+    const pick = (on, off) => ["case", active, on, off];
+
+    function addLayers() {
+      map.addLayer({
+        id: "mask",
+        type: "fill",
+        source: "mask",
+        paint: { "fill-color": "#f1f5f9", "fill-opacity": 0.72 },
+      });
+
+      // Area fills, one per level, cross-fading with zoom.
+      map.addLayer({
+        id: "state-fill", type: "fill", source: "states",
+        paint: { "fill-color": stateColor, "fill-opacity": band(null, Z1, pick(0.6, 0.34)) },
+      });
+      map.addLayer({
+        id: "county-fill", type: "fill", source: "counties",
+        paint: { "fill-color": stateColor, "fill-opacity": band(Z1, Z2, pick(0.55, 0.26)) },
+      });
+      map.addLayer({
+        id: "muni-fill", type: "fill", source: "municipalities",
+        paint: {
+          "fill-color": stateColor,
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"],
+            Z2 - FADE, 0, Z2 + FADE, pick(0.5, 0.16), 14, pick(0.4, 0.06)],
+        },
+      });
+
+      // Spotlight: everything outside the focused state / county is washed out.
+      map.addLayer({
+        id: "state-dim", type: "fill", source: "states",
+        filter: ["==", ["get", "RS"], "--"],
+        paint: {
+          "fill-color": "#f8fafc",
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"], Z1 - 0.8, 0, Z1 + 0.2, 0.6],
+          "fill-opacity-transition": { duration: 400 },
+        },
+      });
+      map.addLayer({
+        id: "county-dim", type: "fill", source: "counties",
+        filter: ["==", ["get", "RS"], "--"],
+        paint: {
+          "fill-color": "#f8fafc",
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"], Z2 - 0.8, 0, Z2 + 0.2, 0.5],
+        },
+      });
+
+      // Borders: the coarser the level, the stronger the line.
+      map.addLayer({
+        id: "muni-line", type: "line", source: "municipalities",
+        paint: {
+          "line-color": "#64748b",
+          "line-opacity": ["interpolate", ["linear"], ["zoom"], Z2 - 0.8, 0, Z2, 0.55],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 13, 1.2],
+        },
+      });
+      map.addLayer({
+        id: "county-line", type: "line", source: "counties",
+        paint: {
+          "line-color": "#475569",
+          "line-opacity": ["interpolate", ["linear"], ["zoom"], Z1 - 0.8, 0, Z1, 0.7],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.4, 9, 1.3, 13, 2.4],
+        },
+      });
+      map.addLayer({
+        id: "state-line", type: "line", source: "states",
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": "#334155",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 5, 1, 8, 2.2, 12, 3.5],
+        },
+      });
+
+      // Hover / selection outlines.
+      for (const level of LEVELS) {
+        map.addLayer({
+          id: `${level}-outline`, type: "line", source: SOURCE[level],
+          layout: { "line-join": "round" },
+          paint: {
+            "line-color": ["case", ["boolean", ["feature-state", "selected"], false], "#1d4ed8", "#0f172a"],
+            "line-width": ["case", ["boolean", ["feature-state", "selected"], false], 3, 2],
+            "line-opacity": pick(1, 0),
+          },
         });
       }
 
-      if (backControlButton) {
-        L.DomEvent.on(backControlButton, "click", (event) => {
-          L.DomEvent.stop(event);
-          if (backControlButton.classList.contains("leaflet-disabled")) {
-            return;
+      // Labels. Symbols collide with each other even when transparent, so
+      // every label layer gets a min/max zoom in addition to its fade.
+      const halo = { "text-halo-color": "rgba(255,255,255,0.92)", "text-halo-width": 1.6, "text-color": "#1e293b" };
+      map.addLayer({
+        id: "state-labels", type: "symbol", source: "state-labels", maxzoom: Z1 + FADE,
+        layout: {
+          "text-field": ["get", "GEN"],
+          "text-font": FONT_BOLD,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 4.5, 10, 6.5, 15],
+          "text-transform": "uppercase",
+          "text-letter-spacing": 0.06,
+          "text-max-width": 7,
+          "symbol-sort-key": ["-", ["get", "KM"]],
+        },
+        paint: { ...halo, "text-opacity": band(null, Z1, 1) },
+      });
+      map.addLayer({
+        id: "county-labels", type: "symbol", source: "county-labels",
+        minzoom: Z1 - FADE, maxzoom: Z2 + FADE,
+        layout: {
+          "text-field": ["get", "GEN"],
+          "text-font": FONT,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 6, 10, 9, 14],
+          "text-max-width": 7,
+          "text-padding": 3,
+          "symbol-sort-key": ["-", ["get", "KM"]],
+        },
+        paint: { ...halo, "text-opacity": band(Z1, Z2, 1) },
+      });
+      map.addLayer({
+        id: "county-plates", type: "symbol", source: "county-labels",
+        minzoom: Z1 - FADE, maxzoom: Z2 + FADE,
+        layout: {
+          visibility: "none",
+          "text-field": ["get", "PLATE"],
+          "text-font": FONT_BOLD,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 6, 10, 9, 15],
+          "text-letter-spacing": 0.08,
+          "icon-image": "plate",
+          "icon-text-fit": "both",
+          "icon-text-fit-padding": [2, 4, 1, 4],
+          "text-padding": 2,
+          "symbol-sort-key": ["-", ["get", "KM"]],
+        },
+        paint: {
+          "text-color": "#111",
+          "text-opacity": band(Z1, Z2, 1),
+          "icon-opacity": band(Z1, Z2, 1),
+        },
+      });
+      map.addLayer({
+        id: "muni-labels", type: "symbol", source: "muni-labels", minzoom: Z2 - FADE,
+        layout: {
+          "text-field": ["get", "GEN"],
+          "text-font": FONT,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 9, 10, 12, 13, 15, 16],
+          "text-max-width": 7,
+          "text-padding": 2,
+          "symbol-sort-key": ["-", ["get", "KM"]],
+        },
+        paint: { ...halo, "text-opacity": ["interpolate", ["linear"], ["zoom"], Z2 - FADE, 0, Z2 + FADE, 1] },
+      });
+    }
+
+    // License plate background, drawn once and stretched around the text.
+    function makePlateImage() {
+      const w = 120, h = 48, r = 7;
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      const rounded = (x, y, ww, hh, rr) => {
+        ctx.beginPath();
+        ctx.roundRect(x, y, ww, hh, rr);
+      };
+      rounded(2, 2, w - 4, h - 4, r);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = "#1d4ed8";
+      ctx.fillRect(0, 0, 24, h);
+      ctx.restore();
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 15px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("D", 13, 38);
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(13, 15, 5, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#facc15";
+      ctx.setLineDash([1.5, 1.6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      rounded(2, 2, w - 4, h - 4, r);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#111";
+      ctx.stroke();
+      return ctx.getImageData(0, 0, w, h);
+    }
+
+    // ------------------------------------------------------------------
+    // Municipalities: one file per state, loaded when it comes into view
+    // ------------------------------------------------------------------
+    function loadMunicipalities(stateId) {
+      if (municipalityLoads.has(stateId)) return municipalityLoads.get(stateId);
+      $("loading").classList.add("on");
+      const promise = fetch(`daten/gemeinden/${stateId}.json?v=${VERSION}`)
+        .then((r) => r.json())
+        .then((topology) => {
+          const fc = topojson.feature(topology, topology.objects.municipalities);
+          for (const f of fc.features) {
+            byId.municipalities.set(f.properties.RS, f);
+            municipalityFeatures.push(f);
           }
-          if (!history.length) {
-            goHome();
-            return;
-          }
-          activeCode = null;
-          currentView = history.pop();
-          loadView(currentView, { skipHistory: true });
+          map.getSource("municipalities").setData({ type: "FeatureCollection", features: municipalityFeatures });
+          map.getSource("muni-labels").setData(labelPoints(municipalityFeatures));
+          if (focus.county) renderPanel();
+        })
+        .catch((error) => {
+          console.error(error);
+          municipalityLoads.delete(stateId);
+        })
+        .finally(() => {
+          promise.pending = false;
+          const pending = [...municipalityLoads.values()].some((p) => p.pending);
+          if (!pending) $("loading").classList.remove("on");
         });
+      promise.pending = true;
+      municipalityLoads.set(stateId, promise);
+      return promise;
+    }
+
+    function loadMunicipalitiesInView() {
+      if (map.getZoom() < Z2 - 1.3) return;
+      const view = map.getBounds();
+      for (const [id, state] of byId.states) {
+        const [w, s, e, n] = state.properties.BB;
+        if (e >= view.getWest() && w <= view.getEast() && n >= view.getSouth() && s <= view.getNorth()) {
+          loadMunicipalities(id);
+        }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Hit testing
+    // ------------------------------------------------------------------
+    function activeLevel(zoom = map.getZoom()) {
+      return zoom < Z1 ? "states" : zoom < Z2 ? "counties" : "municipalities";
+    }
+
+    function featureAt(point) {
+      let level = activeLevel();
+      let hit = map.queryRenderedFeatures(point, { layers: [FILL[level]] })[0];
+      if (!hit && level === "municipalities") {
+        level = "counties";
+        hit = map.queryRenderedFeatures(point, { layers: [FILL.counties] })[0];
+      }
+      if (!hit) return null;
+      const feature = byId[level].get(hit.properties.RS);
+      return feature ? { level, feature } : null;
+    }
+
+    function containsPoint(level, id, point) {
+      return map.queryRenderedFeatures(point, { layers: [FILL[level]] }).some((f) => f.properties.RS === id);
+    }
+
+    function setState(level, feature, key, value) {
+      if (!feature) return;
+      map.setFeatureState({ source: SOURCE[level], id: feature.properties.RS }, { [key]: value });
+    }
+
+    // ------------------------------------------------------------------
+    // Focus = what the panel describes and the map spotlights
+    // ------------------------------------------------------------------
+    function setFocus(next) {
+      const levelOf = { state: "states", county: "counties", municipality: "municipalities" };
+      let changed = false;
+      for (const key of Object.keys(focus)) {
+        const before = focus[key];
+        const after = next[key] || null;
+        if (before?.properties.RS === after?.properties.RS) continue;
+        changed = true;
+        setState(levelOf[key], before, "selected", false);
+        setState(levelOf[key], after, "selected", true);
+        focus[key] = after;
+      }
+      if (!changed) return;
+      map.setFilter("state-dim", ["!=", ["get", "RS"], focus.state ? focus.state.properties.RS : "--"]);
+      map.setLayoutProperty("state-dim", "visibility", focus.state ? "visible" : "none");
+      map.setFilter("county-dim", ["!=", ["get", "RS"], focus.county ? focus.county.properties.RS : "--"]);
+      map.setLayoutProperty("county-dim", "visibility", focus.county ? "visible" : "none");
+      renderPanel();
+    }
+
+    const stateOf = (f) => byId.states.get(f.properties.RS.slice(0, 2)) || null;
+    const countyOf = (f) => byId.counties.get(f.properties.RS.slice(0, 5)) || null;
+
+    // After the user pans or zooms by hand, the focus follows the map centre.
+    function syncFocusToView() {
+      const zoom = map.getZoom();
+      const centre = map.project(map.getCenter());
+      let { state, county, municipality } = focus;
+
+      if (zoom < Z1 - 0.3) {
+        state = county = municipality = null;
+      } else if (!state || !containsPoint("states", state.properties.RS, centre)) {
+        const hit = map.queryRenderedFeatures(centre, { layers: [FILL.states] })[0];
+        state = hit ? byId.states.get(hit.properties.RS) : null;
+        county = municipality = null;
       }
 
-      if (labelControlButton) {
-        L.DomEvent.on(labelControlButton, "click", (event) => {
-          L.DomEvent.stop(event);
-          labelsVisible = !labelsVisible;
-          updateLabelVisibility();
-          updateLabelToggleUI();
-        });
+      if (zoom < Z2 - 0.3) {
+        county = municipality = null;
+      } else if (!county || !containsPoint("counties", county.properties.RS, centre)) {
+        const hit = map.queryRenderedFeatures(centre, { layers: [FILL.counties] })[0];
+        county = hit ? byId.counties.get(hit.properties.RS) : null;
+        if (county) state = stateOf(county);
+        municipality = null;
       }
 
-      if (plateControlButton) {
-        L.DomEvent.on(plateControlButton, "click", (event) => {
-          L.DomEvent.stop(event);
-          if (currentView.level !== "counties") {
-            return;
-          }
-          countyLabelMode = countyLabelMode === COUNTY_LABEL_MODES.NAME
-            ? COUNTY_LABEL_MODES.PLATE
-            : COUNTY_LABEL_MODES.NAME;
-          updatePlateToggleUI();
-          drawFeatures(displayedFeatures);
-          restoreLevelInfo();
-        });
-      }
+      if (municipality && !map.getBounds().contains(municipality.properties.LP)) municipality = null;
+      setFocus({ state, county, municipality });
+    }
 
-      if (infoControlButton) {
-        L.DomEvent.on(infoControlButton, "click", (event) => {
-          L.DomEvent.stop(event);
-          infoPanelVisible = !infoPanelVisible;
-          updateInfoPanelVisibility();
-          updateInfoToggleUI();
-        });
-      }
+    // ------------------------------------------------------------------
+    // Camera
+    // ------------------------------------------------------------------
+    function flyToFeature(feature, { minZoom = 0, maxZoom = 13 } = {}) {
+      const [w, s, e, n] = feature.properties.BB;
+      const camera = map.cameraForBounds([[w, s], [e, n]], { padding: framePadding() });
+      if (!camera) return;
+      const zoom = Math.max(minZoom, Math.min(maxZoom, camera.zoom));
+      const center = zoom > camera.zoom ? feature.properties.LP : camera.center;
+      map.flyTo({ center, zoom, speed: 1.1, curve: 1.5 }, { byApp: true });
+    }
+
+    function fittedZoom(feature) {
+      const [w, s, e, n] = feature.properties.BB;
+      return map.cameraForBounds([[w, s], [e, n]], { padding: framePadding() })?.zoom ?? map.getZoom();
     }
 
     function goHome() {
-      history = [];
-      activeCode = null;
-      currentView = { level: "states", prefix: null, name: "Germany" };
-      loadView(currentView);
+      setFocus({});
+      map.fitBounds(GERMANY_BOUNDS, { padding: framePadding(), duration: 1200 }, { byApp: true });
     }
 
-    function setBackButtonDisabled(disabled) {
-      if (!backControlButton) return;
-      backControlButton.classList.toggle("leaflet-disabled", disabled);
-      backControlButton.setAttribute("aria-disabled", disabled ? "true" : "false");
+    function showState(state) {
+      setFocus({ state });
+      flyToFeature(state, { minZoom: Z1 + 0.25, maxZoom: Z2 - 0.4 });
     }
 
-    function updateLabelToggleUI() {
-      if (!labelControlButton) return;
-      const labelTitle = labelsVisible ? "Labels ausblenden" : "Labels anzeigen";
-      labelControlButton.classList.toggle("toggle-active", labelsVisible);
-      labelControlButton.setAttribute("aria-pressed", labelsVisible ? "true" : "false");
-      labelControlButton.setAttribute("aria-label", labelTitle);
-      labelControlButton.title = labelTitle;
+    function showCounty(county) {
+      setFocus({ state: stateOf(county), county });
+      loadMunicipalities(county.properties.RS.slice(0, 2));
+      flyToFeature(county, { minZoom: Z2 + 0.25, maxZoom: 12 });
     }
 
-    function updatePlateToggleUI() {
-      if (!plateControlButton) return;
-      const isCountyLevel = currentView.level === "counties";
-      plateControlButton.classList.toggle("hidden-control", !isCountyLevel);
-      if (!isCountyLevel) {
-        plateControlButton.classList.remove("toggle-active");
-        plateControlButton.removeAttribute("aria-pressed");
-        plateControlButton.setAttribute("aria-label", "Kfz-Kennzeichen anzeigen");
-        plateControlButton.title = "Kfz-Kennzeichen anzeigen";
-        return;
-      }
-      const showingPlates = countyLabelMode === COUNTY_LABEL_MODES.PLATE;
-      const plateTitle = showingPlates ? "Landkreisnamen anzeigen" : "Kfz-Kennzeichen anzeigen";
-      plateControlButton.classList.toggle("toggle-active", showingPlates);
-      plateControlButton.setAttribute("aria-pressed", showingPlates ? "true" : "false");
-      plateControlButton.setAttribute("aria-label", plateTitle);
-      plateControlButton.title = plateTitle;
-    }
-
-    function updateInfoPanelVisibility() {
-      if (!infoPanel) return;
-      infoPanel.classList.toggle("hidden-panel", !infoPanelVisible);
-      if (!infoPanelVisible) {
-        infoPanel.classList.remove("show-on-mobile");
-        return;
-      }
-      const isSmallScreen = window.matchMedia
-        ? window.matchMedia("(max-width: 640px)").matches
-        : window.innerWidth <= 640;
-      infoPanel.classList.toggle("show-on-mobile", isSmallScreen);
-    }
-
-    function updateInfoToggleUI() {
-      if (!infoControlButton) return;
-      const infoTitleText = infoPanelVisible ? "Information ausblenden" : "Information anzeigen";
-      infoControlButton.classList.toggle("toggle-active", infoPanelVisible);
-      infoControlButton.setAttribute("aria-pressed", infoPanelVisible ? "true" : "false");
-      infoControlButton.setAttribute("aria-label", infoTitleText);
-      infoControlButton.title = infoTitleText;
-    }
-
-    function formatViewTitle(meta, view) {
-      if (!view || !view.name || view.name === "Germany") {
-        return meta.label;
-      }
-      return `${meta.label} · ${view.name}`;
-    }
-
-    function setInfoTitle(title) {
-      const text = title != null ? String(title) : "";
-      infoTitle.textContent = text;
-    }
-
-    function setInfoDetail(detail) {
-      const text = detail != null ? String(detail) : "";
-      infoDetail.textContent = "";
-      if (text.trim().length) {
-        infoDetail.appendChild(document.createTextNode(text));
-      }
-    }
-
-    async function fetchFeatures(level) {
-      if (!cache[level]) {
-        const response = await fetch(LEVELS[level].file);
-        if (!response.ok) {
-          throw new Error(`Failed to load ${level} topology.`);
-        }
-        const data = await response.json();
-        topoSource[level] = data;
-        const objectName = Object.keys(data.objects)[0];
-        cache[level] = topojson.feature(data, data.objects[objectName]).features;
-        if (level === "states" && !germanyMaskFeature) {
-          const merged = topojson.merge(data, data.objects[objectName].geometries);
-          germanyMaskFeature = buildMaskFeature(merged);
-        }
-      }
-      return cache[level];
-    }
-
-    function showLoading(show) {
-      loadingEl.classList.toggle("hidden", !show);
-    }
-    async function waitForMapReady() {
-      await new Promise((resolve) => map.whenReady(resolve));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    }
-
-    async function loadView(view, { skipHistory = false } = {}) {
-      try {
-        showLoading(true);
-        const featurePromise = fetchFeatures(view.level);
-        await waitForMapReady();
-        const allFeatures = await featurePromise;
-        const filtered = view.prefix
-          ? allFeatures.filter((feature) => codeFor(feature).startsWith(view.prefix))
-          : allFeatures;
-
-        if (!skipHistory && history.length === 0 && view.level !== "states") {
-          history.push({ level: "states", prefix: null, name: "Germany" });
-        }
-
-        displayedFeatures = filtered;
-        updateUI(view, filtered.length);
-        drawFeatures(filtered);
-        fitToFeatures(filtered);
-      } catch (error) {
-        console.error(error);
-        setInfoTitle("Data unavailable");
-        const message = error instanceof Error
-          ? `${error.message} Refresh the page or verify the TopoJSON files.`
-          : "Refresh the page or verify the TopoJSON files.";
-        setInfoDetail(message);
-      } finally {
-        showLoading(false);
-      }
-    }
-
-    function updateUI(view, count) {
-      const meta = LEVELS[view.level];
-      const title = formatViewTitle(meta, view);
-      setInfoTitle(title);
-      setInfoDetail(meta.instruction);
-      setBackButtonDisabled(view.level === "states" && history.length === 0);
-      updateLabelToggleUI();
-      updatePlateToggleUI();
-    }
-
-    function drawFeatures(features) {
-      const key = (d) => codeFor(d);
-      const isMunicipalityLevel = currentView.level === "municipalities";
-
-      const paths = featureLayer.selectAll("path").data(features, key);
-
-      const pathsEnter = paths
-        .enter()
-        .append("path")
-        .attr("class", "feature");
-
-      paths.exit().remove();
-
-      pathsEnter
-        .merge(paths)
-        .attr("d", path)
-        .classed("selected", (d) => codeFor(d) === activeCode)
-        .classed("municipality-level", isMunicipalityLevel)
-        .on("click", (event, feature) => {
-          event.stopPropagation();
-          handleFeatureClick(feature, event);
-        })
-        .on("mouseenter", (_, feature) => {
-          const code = codeFor(feature);
-          const info = infoContentFor(feature);
-          setInfoTitle(info.title, info.link);
-          setInfoDetail(info.detail);
-          highlightFeature(code, true);
-        })
-        .on("mouseleave", (_, feature) => {
-          restoreLevelInfo();
-          highlightFeature(codeFor(feature), false);
-        });
-
-      const shouldLabel = currentView.level !== "states";
-      const labelData = shouldLabel
-        ? features.map((feature) => ({
-            feature,
-            code: codeFor(feature),
-            name: nameFor(feature),
-            licensePlate: primaryLicensePlateFor(feature),
-          }))
-        : [];
-
-      const labels = labelLayer.selectAll("g.label").data(labelData, (d) => d.code);
-
-      labels.exit().remove();
-
-      const labelsEnter = labels
-        .enter()
-        .append("g")
-        .attr("class", "label")
-        .call((selection) => {
-          selection.append("text").attr("class", "label-name");
-          const plate = selection.append("g").attr("class", "label-plate");
-          plate.append("rect").attr("class", "plate-bg");
-          plate.append("path").attr("class", "plate-stripe");
-          plate.append("rect").attr("class", "plate-outline");
-          plate.append("text").attr("class", "plate-eu").text("🇪🇺");
-          plate.append("text").attr("class", "plate-d").text("D");
-          plate.append("text").attr("class", "plate-text");
-        });
-
-      const labelsMerged = labelsEnter.merge(labels);
-
-      labelsMerged
-        .attr("data-code", (d) => d.code)
-        .on("mouseenter", (_, d) => {
-          const info = infoContentFor(d.feature);
-          setInfoTitle(info.title, info.link);
-          setInfoDetail(info.detail);
-          highlightFeature(d.code, true);
-        })
-        .on("mouseleave", (_, d) => {
-          restoreLevelInfo();
-          highlightFeature(d.code, false);
-        })
-        .on("click", (event, d) => {
-          event.stopPropagation();
-          handleFeatureClick(d.feature, event);
-        });
-
-      syncOverlay();
-    }
-
-    function isPlateModeActive() {
-      return currentView.level === "counties" && countyLabelMode === COUNTY_LABEL_MODES.PLATE;
-    }
-
-    function refreshLabels() {
+    function showMunicipality(municipality) {
+      const county = countyOf(municipality);
+      setFocus({ state: stateOf(municipality), county, municipality });
+      // Zoom in only so far that the neighbours stay visible for orientation.
       const zoom = map.getZoom();
-      const plateModeActive = isPlateModeActive();
-
-      labelLayer.selectAll("g.label").each(function (d) {
-        const group = d3.select(this);
-        const centroid = path.centroid(d.feature);
-        const fontSize = fontSizeFor(d.feature, currentView.level, zoom);
-        const radius = anchorRadiusFor(currentView.level);
-        const labelHasPlate = Boolean(d.licensePlate);
-        const plateVisible = plateModeActive && labelHasPlate;
-
-        group
-          .attr("data-code", d.code)
-          .attr("transform", `translate(${centroid[0]}, ${centroid[1] - radius - 2})`)
-          .classed("plate-mode", plateVisible)
-          .classed("name-mode", !plateVisible);
-
-        group.select("text.label-name")
-          .style("font-size", `${fontSize}px`)
-          .text(d.name);
-
-        const plateGroup = group.select("g.label-plate");
-        if (!plateGroup.empty()) {
-          const plateTextValue = d.licensePlate || d.name;
-          const baseFont = Math.max(11, fontSize * 0.82);
-          const plateHeight = Math.max(20, baseFont * 1.55);
-          const stripeWidth = Math.max(10, plateHeight * 0.3);
-          const textSelection = plateGroup.select("text.plate-text")
-            .style("font-size", `${baseFont}px`)
-            .attr("lengthAdjust", null)
-            .attr("textLength", null)
-            .style("letter-spacing", null)
-            .text(plateTextValue);
-          const charCount = plateTextValue.length;
-          const approximateWidth = charCount
-            ? (charCount * baseFont * 0.88) + Math.max(charCount - 1, 0) * (baseFont * 0.18)
-            : baseFont * 2.6;
-          let measuredTextWidth = approximateWidth;
-          const textNode = textSelection.node();
-          if (textNode && typeof textNode.getComputedTextLength === "function") {
-            const computed = textNode.getComputedTextLength();
-            if (Number.isFinite(computed) && computed > 0) {
-              measuredTextWidth = computed;
-            }
-          }
-          const horizontalPadding = Math.max(baseFont * 0.45, 14);
-          const minContentWidth = plateHeight * 1.65;
-          const contentWidth = Math.max(measuredTextWidth + horizontalPadding * 2, minContentWidth);
-          const availableTextWidth = Math.max(contentWidth - horizontalPadding * 2, plateHeight);
-          if (measuredTextWidth > availableTextWidth) {
-            const adjustedLetterSpacing = Math.max(0.04, 0.1 - ((measuredTextWidth - availableTextWidth) / measuredTextWidth) * 0.06);
-            textSelection
-              .attr("lengthAdjust", "spacingAndGlyphs")
-              .attr("textLength", availableTextWidth)
-              .style("letter-spacing", `${adjustedLetterSpacing.toFixed(3)}em`);
-          }
-          const plateWidth = stripeWidth + contentWidth;
-          const plateRadius = plateHeight * 0.2;
-
-          plateGroup.attr("transform", `translate(${-plateWidth / 2}, ${-plateHeight / 2})`);
-
-          plateGroup.select("rect.plate-bg")
-            .attr("x", 0)
-            .attr("y", 0)
-            .attr("width", plateWidth)
-            .attr("height", plateHeight)
-            .attr("rx", plateRadius)
-            .attr("ry", plateRadius);
-
-          plateGroup.select("path.plate-stripe")
-            .attr("d", [
-              `M${stripeWidth},0`,
-              `H${plateRadius}`,
-              `A${plateRadius},${plateRadius} 0 0 0 0,${plateRadius}`,
-              `V${plateHeight - plateRadius}`,
-              `A${plateRadius},${plateRadius} 0 0 0 ${plateRadius},${plateHeight}`,
-              `H${stripeWidth}`,
-              "Z"
-            ].join(" "));
-
-          plateGroup.select("rect.plate-outline")
-            .attr("x", 0)
-            .attr("y", 0)
-            .attr("width", plateWidth)
-            .attr("height", plateHeight)
-            .attr("rx", plateRadius)
-            .attr("ry", plateRadius);
-
-          plateGroup.select("text.plate-text")
-            .attr("x", stripeWidth + (plateWidth - stripeWidth) / 2)
-            .attr("y", plateHeight / 2);
-
-          plateGroup.select("text.plate-eu")
-            .attr("x", stripeWidth / 2)
-            .attr("y", plateHeight * 0.35)
-            .style("font-size", `${plateHeight * 0.42}px`);
-
-          plateGroup.select("text.plate-d")
-            .attr("x", stripeWidth / 2)
-            .attr("y", plateHeight * 0.75)
-            .style("font-size", `${plateHeight * 0.38}px`);
-        }
+      flyToFeature(municipality, {
+        minZoom: Math.max(zoom, Z2 + 0.25),
+        maxZoom: Math.max(zoom, Math.min(11, fittedZoom(municipality) - 1.3)),
       });
     }
 
-    function labelArea(feature) {
-      const bbox = path.bounds(feature);
-      const width = Math.max(1, bbox[1][0] - bbox[0][0]);
-      const height = Math.max(1, bbox[1][1] - bbox[0][1]);
-      return width * height;
+    function goUp() {
+      if (focus.municipality && focus.county) return showCounty(focus.county);
+      if (focus.county && focus.state) return showState(focus.state);
+      goHome();
     }
 
-    function fontSizeFor(feature, level, zoom) {
-      const base = { states: 18, counties: 15, municipalities: 13 }[level] || 14;
-      const zoomScale = base + (zoom - 6) * 1.1;
-      const area = labelArea(feature);
-      const target = Math.sqrt(area) * 0.12;
-      const size = Math.min(zoomScale, target);
-      const minSize = { states: 12, counties: 10, municipalities: 8 }[level] || 10;
-      const maxSize = { states: 28, counties: 22, municipalities: 18 }[level] || 20;
-      return Math.max(minSize, Math.min(maxSize, size));
+    function show(level, feature) {
+      if (level === "states") showState(feature);
+      else if (level === "counties") showCounty(feature);
+      else showMunicipality(feature);
     }
 
-    function anchorRadiusFor(level) {
-      return { states: 5, counties: 4, municipalities: 3 }[level] || 4;
+    // ------------------------------------------------------------------
+    // Panel
+    // ------------------------------------------------------------------
+    function countyName(county) {
+      return `${BEZ_SHORT[county.properties.BEZ] || county.properties.BEZ} ${county.properties.GEN}`;
     }
 
-    function highlightFeature(code, active) {
-      const selection = labelLayer
-        .selectAll(`g.label[data-code="${code}"]`)
-        .classed('hovered', active)
-        .classed('hidden', function () {
-          return !labelsVisible && !active;
+    function renderPanel() {
+      const { state, county, municipality } = focus;
+      const crumbs = $("crumbs");
+      crumbs.textContent = "";
+      const path = [["Deutschland", goHome]];
+      if (state && (county || municipality)) path.push([state.properties.GEN, () => showState(state)]);
+      else if (state) path.length = 1;
+      if (county && municipality) path.push([countyName(county), () => showCounty(county)]);
+      if (state) {
+        path.forEach(([label, action], i) => {
+          if (i) crumbs.append(Object.assign(document.createElement("span"), { className: "sep", textContent: "›" }));
+          const button = document.createElement("button");
+          button.textContent = label;
+          button.onclick = action;
+          crumbs.append(button);
         });
+      }
 
-      if (active) {
-        selection.each(function () {
-          if (this.parentNode) {
-            this.parentNode.appendChild(this);
+      const current = municipality || county || state;
+      const meta = [];
+      let plates = [];
+      let wikiTitle = null;
+      $("hint").innerHTML = "";
+
+      if (!current) {
+        $("title").textContent = "Deutschland";
+        meta.push(`16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(11224)} Gemeinden`);
+        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> <kbd>Esc</kbd> geht eine Ebene hoch.</span>";
+      } else if (current === municipality) {
+        $("title").textContent = municipality.properties.GEN;
+        meta.push(`Gemeinde in ${county ? countyName(county) : ""}, ${state?.properties.GEN || ""}`);
+        meta.push(`Fläche ca. ${fmt.format(municipality.properties.KM)} km²`);
+        wikiTitle = municipality.properties.WI || null;
+      } else if (current === county) {
+        $("title").textContent = county.properties.GEN;
+        const own = [...byId.municipalities.keys()].filter((rs) => rs.startsWith(county.properties.RS)).length;
+        meta.push(`${county.properties.BEZ} in ${state?.properties.GEN || ""}`);
+        meta.push(`Fläche ca. ${fmt.format(county.properties.KM)} km²${own ? ` · ${own} ${own === 1 ? "Gemeinde" : "Gemeinden"}` : ""}`);
+        plates = county.properties.KFZ ? county.properties.KFZ.split(/\s+/) : [];
+        wikiTitle = ["Landkreis", "Kreis"].includes(county.properties.BEZ)
+          ? `${county.properties.BEZ} ${county.properties.GEN}`
+          : county.properties.GEN;
+      } else {
+        $("title").textContent = state.properties.GEN;
+        const own = [...byId.counties.keys()].filter((rs) => rs.startsWith(state.properties.RS)).length;
+        meta.push(`Bundesland · ${own} ${own === 1 ? "Kreis" : "Kreise"}`);
+        meta.push(`Fläche ca. ${fmt.format(state.properties.KM)} km²`);
+        wikiTitle = state.properties.GEN;
+      }
+
+      $("meta").innerHTML = "";
+      meta.forEach((line) => $("meta").append(Object.assign(document.createElement("div"), { textContent: line })));
+
+      $("plates").innerHTML = "";
+      for (const plate of plates) {
+        const el = document.createElement("span");
+        el.className = "plate";
+        el.append(Object.assign(document.createElement("span"), { textContent: plate }));
+        $("plates").append(el);
+      }
+
+      renderWiki(wikiTitle, current);
+    }
+
+    const wikiCache = new Map();
+    async function renderWiki(title, forFeature) {
+      const box = $("wiki");
+      box.innerHTML = "";
+      if (!title) return;
+      if (!wikiCache.has(title)) {
+        wikiCache.set(title, fetch(`https://de.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null));
+      }
+      const summary = await wikiCache.get(title);
+      const current = focus.municipality || focus.county || focus.state;
+      if (current !== forFeature || !summary || summary.type !== "standard") return;
+      if (summary.thumbnail?.source) {
+        box.append(Object.assign(document.createElement("img"), { src: summary.thumbnail.source, alt: "" }));
+      }
+      box.append(Object.assign(document.createElement("p"), { textContent: summary.extract }));
+      box.append(Object.assign(document.createElement("a"), {
+        href: summary.content_urls?.desktop?.page || `https://de.wikipedia.org/wiki/${encodeURIComponent(title)}`,
+        target: "_blank",
+        rel: "noopener",
+        textContent: "Weiterlesen auf Wikipedia →",
+      }));
+    }
+
+    function updateLevelButtons() {
+      const level = activeLevel();
+      document.querySelectorAll("#levels button").forEach((b) => b.classList.toggle("active", b.dataset.level === level));
+      $("t-up").disabled = !focus.state && map.getZoom() < Z1;
+    }
+
+    // ------------------------------------------------------------------
+    // Search
+    // ------------------------------------------------------------------
+    const normalize = (s) => s.toLowerCase()
+      .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+      .normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+    let results = [];
+    let selected = 0;
+
+    let dataReady;
+    const whenDataReady = new Promise((resolve) => (dataReady = resolve));
+
+    async function runSearch() {
+      await whenDataReady;
+      const query = normalize($("search").value.trim());
+      if (!query) return showResults([]);
+      if (!searchIndex) {
+        searchIndex = await fetch(`daten/suche.json?v=${VERSION}`).then((r) => r.json());
+        searchIndex.forEach((entry) => entry.push(normalize(entry[0])));
+      }
+      const scored = [];
+      for (const entry of searchIndex) {
+        const name = entry[4];
+        let score;
+        if (name.startsWith(query)) score = 0;
+        else if (name.includes(` ${query}`) || name.includes(`-${query}`)) score = 1;
+        else if (name.includes(query)) score = 2;
+        else continue;
+        scored.push([score, entry[2], name.length, entry]);
+      }
+      scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+      showResults(scored.slice(0, 8).map((s) => s[3]));
+    }
+
+    function describe([, rs, level]) {
+      const state = byId.states.get(rs.slice(0, 2));
+      if (level === 0) return "Land";
+      if (level === 1) {
+        const county = byId.counties.get(rs);
+        return `${county?.properties.BEZ || "Kreis"} · ${state?.properties.GEN || ""}`;
+      }
+      const county = byId.counties.get(rs.slice(0, 5));
+      return county ? `Gemeinde · ${countyName(county)}` : "Gemeinde";
+    }
+
+    function showResults(list) {
+      results = list;
+      selected = 0;
+      const ul = $("results");
+      ul.innerHTML = "";
+      list.forEach((entry, i) => {
+        const li = document.createElement("li");
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", i === selected ? "true" : "false");
+        li.append(Object.assign(document.createElement("span"), { textContent: entry[0] }));
+        li.append(Object.assign(document.createElement("span"), { className: "sub", textContent: describe(entry) }));
+        li.onmousedown = (e) => {
+          e.preventDefault();
+          choose(entry);
+        };
+        ul.append(li);
+      });
+      $("search").setAttribute("aria-expanded", list.length ? "true" : "false");
+    }
+
+    async function choose([, rs, level]) {
+      showResults([]);
+      $("search").value = "";
+      $("search").blur();
+      if (level === 0) return showState(byId.states.get(rs));
+      if (level === 1) return showCounty(byId.counties.get(rs));
+      await loadMunicipalities(rs.slice(0, 2));
+      const municipality = byId.municipalities.get(rs);
+      if (municipality) showMunicipality(municipality);
+    }
+
+    // ------------------------------------------------------------------
+    // Events
+    // ------------------------------------------------------------------
+    function bindEvents() {
+      const tip = $("tip");
+
+      map.on("mousemove", (e) => {
+        const hit = featureAt(e.point);
+        const key = hit ? `${hit.level}:${hit.feature.properties.RS}` : null;
+        if (key !== hovered?.key) {
+          if (hovered) setState(hovered.level, hovered.feature, "hover", false);
+          hovered = hit ? { ...hit, key } : null;
+          if (hit) setState(hit.level, hit.feature, "hover", true);
+          map.getCanvas().style.cursor = hit ? "pointer" : "";
+          if (hit) {
+            const p = hit.feature.properties;
+            const sub = hit.level === "states" ? "Bundesland"
+              : hit.level === "counties" ? `${p.BEZ}${p.KFZ ? ` · ${p.KFZ.split(/\s+/)[0]}` : ""}`
+              : countyOf(hit.feature) ? countyName(countyOf(hit.feature)) : "Gemeinde";
+            tip.innerHTML = "";
+            tip.append(p.GEN, Object.assign(document.createElement("small"), { textContent: sub }));
           }
-        });
-      }
+        }
+        tip.classList.toggle("on", Boolean(hit));
+        tip.style.left = `${e.originalEvent.clientX}px`;
+        tip.style.top = `${e.originalEvent.clientY}px`;
+      });
 
-      updateLabelVisibility();
-    }
+      map.getCanvas().addEventListener("mouseleave", () => {
+        if (hovered) setState(hovered.level, hovered.feature, "hover", false);
+        hovered = null;
+        tip.classList.remove("on");
+      });
 
-    function updateLabelVisibility() {
-      labelLayer
-        .selectAll('g.label')
-        .classed('hidden', function () {
-          return !labelsVisible && !d3.select(this).classed('hovered');
-        });
-    }
+      map.on("click", (e) => {
+        const hit = featureAt(e.point);
+        if (!hit) return;
+        show(hit.level, hit.feature);
+      });
 
-    function syncOverlay() {
-      if (!displayedFeatures.length) return;
+      map.on("zoom", updateLevelButtons);
+      map.on("movestart", () => tip.classList.remove("on"));
+      map.on("moveend", (e) => {
+        loadMunicipalitiesInView();
+        if (!e.byApp) syncFocusToView();
+        updateLevelButtons();
+      });
 
-      const featureCollection = { type: "FeatureCollection", features: displayedFeatures };
-      const bounds = path.bounds(featureCollection);
-      const topLeft = bounds[0];
-      const bottomRight = bounds[1];
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && document.activeElement !== $("search")) goUp();
+      });
 
-      svg
-        .attr("width", Math.max(1, bottomRight[0] - topLeft[0]))
-        .attr("height", Math.max(1, bottomRight[1] - topLeft[1]))
-        .style("left", `${topLeft[0]}px`)
-        .style("top", `${topLeft[1]}px`);
-
-      root.attr("transform", `translate(${-topLeft[0]}, ${-topLeft[1]})`);
-
-      if (germanyMaskFeature) {
-        maskLayer.attr("d", path(germanyMaskFeature));
-      }
-
-      featureLayer
-        .selectAll("path")
-        .attr("d", path)
-        .classed("selected", (d) => codeFor(d) === activeCode)
-        .classed("municipality-level", currentView.level === "municipalities");
-
-      refreshLabels();
-
-      updateLabelVisibility();
-    }
-
-    function fitToFeatures(features) {
-      if (!features.length) return;
-      const featureCollection = { type: "FeatureCollection", features };
-      const bounds = d3.geoBounds(featureCollection);
-      const sw = L.latLng(bounds[0][1], bounds[0][0]);
-      const ne = L.latLng(bounds[1][1], bounds[1][0]);
-      const padding = window.innerWidth < 768 ? [0, 0] : [0, 0];
-      map.fitBounds(L.latLngBounds(sw, ne), { padding });
-    }
-
-    function handleFeatureClick(feature, event) {
-      const now = performance.now();
-      if (isUserDraggingMap || (dragEndedAt && now - dragEndedAt < DRAG_CLICK_THRESHOLD)) {
-        return;
-      }
-      const meta = LEVELS[currentView.level];
-      const nextLevel = meta.next;
-      const code = codeFor(feature);
-      const name = nameFor(feature);
-      const pointerIsCoarse = isCoarsePointerDevice();
-
-      if (pointerIsCoarse && currentView.level === "counties" && nextLevel) {
-        if (activeCode !== code) {
-          const previousCode = activeCode;
-          activeCode = code;
-          const info = infoContentFor(feature);
-          setInfoTitle(info.title, info.link);
-          setInfoDetail(info.detail);
-          if (previousCode && previousCode !== code) {
-            highlightFeature(previousCode, false);
+      document.querySelectorAll("#levels button").forEach((button) => {
+        button.onclick = () => {
+          const level = button.dataset.level;
+          if (level === "states") return goHome();
+          if (level === "counties") {
+            if (focus.state) return showState(focus.state);
+            return map.easeTo({ zoom: Z1 + 0.6, duration: 800 });
           }
-          highlightFeature(code, true);
-          syncOverlay();
-          return;
-        }
-      }
+          if (focus.county) return showCounty(focus.county);
+          map.easeTo({ zoom: Z2 + 0.6, duration: 800 });
+        };
+      });
 
-      if (!nextLevel) {
-        const wikiLink = wikipediaLinkFor(feature);
-        const wasActive = activeCode === code;
-        const previousCode = activeCode;
-
-        activeCode = code;
-        const info = infoContentFor(feature);
-        setInfoTitle(info.title, info.link);
-        setInfoDetail(info.detail);
-        if (previousCode && previousCode !== code) {
-          highlightFeature(previousCode, false);
-        }
-        highlightFeature(code, true);
-        syncOverlay();
-
-        if (!wikiLink) {
-          return;
-        }
-
-        if (pointerIsCoarse) {
-          if (wasActive) {
-            openWikipediaTab(wikiLink);
-          }
-          return;
-        }
-
-        openWikipediaTab(wikiLink);
-        return;
-      }
-
-      activeCode = code;
-
-      history.push({ ...currentView });
-
-      currentView = {
-        level: nextLevel,
-        prefix: code.slice(0, meta.prefixLength),
-        name,
+      $("t-home").onclick = goHome;
+      $("t-up").onclick = goUp;
+      $("t-plates").onclick = () => {
+        platesOn = !platesOn;
+        $("t-plates").setAttribute("aria-pressed", String(platesOn));
+        $("t-plates").title = platesOn ? "Kreisnamen anzeigen" : "Kfz-Kennzeichen anzeigen";
+        applyLabelVisibility();
+        if (platesOn && map.getZoom() < Z1) map.easeTo({ zoom: Z1 + 0.6, duration: 800 });
+      };
+      $("t-labels").onclick = () => {
+        labelsOn = !labelsOn;
+        $("t-labels").setAttribute("aria-pressed", String(labelsOn));
+        $("t-labels").title = labelsOn ? "Beschriftung ausblenden" : "Beschriftung einblenden";
+        applyLabelVisibility();
       };
 
-      loadView(currentView, { skipHistory: true });
     }
 
-    function buildMaskFeature(merged) {
-      const outerRing = [
-        [-180, -90],
-        [180, -90],
-        [180, 90],
-        [-180, 90],
-        [-180, -90],
-      ];
-      let rings = [];
-      const geometry = merged && merged.type ? merged : merged?.geometry;
-      if (!geometry) {
-        return null;
-      }
-      if (geometry.type === "Polygon") {
-        rings = geometry.coordinates;
-      } else if (geometry.type === "MultiPolygon") {
-        rings = geometry.coordinates.flat();
-      }
-      return {
-        type: "Feature",
-        geometry: {
-          type: "Polygon",
-          coordinates: [outerRing, ...rings],
-        },
+    function bindSearch() {
+      const search = $("search");
+      search.addEventListener("input", runSearch);
+      search.addEventListener("focus", runSearch);
+      search.addEventListener("blur", () => setTimeout(() => showResults([]), 100));
+      search.addEventListener("keydown", (e) => {
+        if (!results.length) return;
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          selected = (selected + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
+          [...$("results").children].forEach((li, i) => li.setAttribute("aria-selected", i === selected ? "true" : "false"));
+        } else if (e.key === "Enter") {
+          choose(results[selected]);
+        } else if (e.key === "Escape") {
+          showResults([]);
+        }
+      });
+    }
+    bindSearch();
+
+    // ------------------------------------------------------------------
+    // Bottom sheet on small screens: drag the panel down with the thumb so
+    // that only the title stays visible, drag it up (or tap) to open it.
+    // ------------------------------------------------------------------
+    function sheetMaxOffset() {
+      const panel = $("panel");
+      const peek = $("title").getBoundingClientRect().bottom - panel.getBoundingClientRect().top + 12;
+      return Math.max(0, panel.offsetHeight - peek);
+    }
+
+    function sheetOffset() {
+      if (!isSmall()) return 0;
+      if (dragOffset != null) return dragOffset;
+      return sheetCollapsed ? sheetMaxOffset() : 0;
+    }
+
+    function applySheet() {
+      const panel = $("panel");
+      panel.style.transform = isSmall() ? `translateY(${sheetOffset()}px)` : "";
+      panel.classList.toggle("collapsed", isSmall() && sheetCollapsed);
+      if (sheetCollapsed) panel.scrollTop = 0;
+    }
+
+    function setSheetCollapsed(collapsed) {
+      sheetCollapsed = collapsed;
+      applySheet();
+    }
+
+    function bindSheet() {
+      const panel = $("panel");
+      const handles = "#grip, #crumbs, #title, #meta";
+      let start = null;
+
+      panel.addEventListener("pointerdown", (e) => {
+        if (!isSmall() || !e.target.closest(handles)) return;
+        start = { y: e.clientY, t: e.timeStamp, offset: sheetOffset(), moved: false, target: e.target };
+      });
+
+      panel.addEventListener("pointermove", (e) => {
+        if (!start) return;
+        const dy = e.clientY - start.y;
+        if (!start.moved && Math.abs(dy) < 6) return;
+        if (!start.moved) panel.setPointerCapture(e.pointerId);
+        start.moved = true;
+        panel.classList.add("dragging");
+        dragOffset = Math.min(sheetMaxOffset(), Math.max(0, start.offset + dy));
+        applySheet();
+        start.lastY = e.clientY;
+        start.lastT = e.timeStamp;
+      });
+
+      const end = (e) => {
+        if (!start) return;
+        panel.classList.remove("dragging");
+        if (!start.moved) {
+          // A tap on the grip or the title toggles; taps on links still work.
+          if (!start.target.closest("button, a")) setSheetCollapsed(!sheetCollapsed);
+        } else {
+          const velocity = (e.clientY - start.y) / Math.max(1, e.timeStamp - start.t);
+          const max = sheetMaxOffset();
+          const collapse = Math.abs(velocity) > 0.4 ? velocity > 0 : dragOffset > max / 2;
+          dragOffset = null;
+          setSheetCollapsed(collapse);
+        }
+        dragOffset = null;
+        start = null;
       };
-    }
+      panel.addEventListener("pointerup", end);
+      panel.addEventListener("pointercancel", end);
 
-    map.whenReady(() => {
-      loadView(currentView);
-    });
+      $("grip").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setSheetCollapsed(!sheetCollapsed);
+        }
+      });
+
+      // Content and screen size change the panel height; keep the sheet in place.
+      new ResizeObserver(() => {
+        if (dragOffset == null) applySheet();
+      }).observe(panel);
+      window.matchMedia("(max-width: 700px)").addEventListener("change", applySheet);
+    }
+    bindSheet();
+
+    function applyLabelVisibility() {
+      const set = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+      set("state-labels", labelsOn);
+      set("muni-labels", labelsOn);
+      set("county-labels", labelsOn && !platesOn);
+      set("county-plates", labelsOn && platesOn);
+    }
   </script>
 </body>
 </html>

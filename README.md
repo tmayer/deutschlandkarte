@@ -2,10 +2,11 @@
 
 Interaktive Karte von Deutschland mit Bundesländern, Kreisen und Gemeinden.
 
-- `index.html`: bisherige Version (Leaflet + D3-SVG, Ebenenwechsel per Klick)
-- `prototyp.html`: neue Version mit MapLibre GL (WebGL) und semantischem Zoom
+- `index.html`: die Karte, mit MapLibre GL (WebGL) und semantischem Zoom
+- `leaflet.html`: frühere Version (Leaflet + D3-SVG, Ebenenwechsel per Klick),
+  nutzt die Rohdaten in `topojson/` und wird nicht deployt
 
-## Prototyp
+## Funktionen
 
 - **Semantischer Zoom:** Länder, Kreise und Gemeinden blenden je nach Zoomstufe
   ineinander über. Die Schwellen richten sich nach der Bildschirmgröße.
@@ -36,11 +37,11 @@ Karte lädt sie erst, wenn man in das Land hineinzoomt.
 python3 -m http.server 8773
 ```
 
-Dann http://localhost:8773/prototyp.html öffnen.
+Dann http://localhost:8773/ öffnen.
 
 ## Deploy
 
-Jeder Push auf `main`, der `prototyp.html`, `daten/` oder `deploy/` ändert, spielt die
-Karte per GitHub Actions nach IONOS (`/tools/deutschlandkarte`, dort als `index.html`).
+Jeder Push auf `main`, der `index.html`, `daten/` oder `deploy/` ändert, spielt die
+Karte per GitHub Actions nach IONOS (`/tools/deutschlandkarte`).
 Siehe `.github/workflows/deploy.yml`. Benötigt die Repo-Secrets `IONOS_SFTP_HOST`,
 `IONOS_SFTP_USER` und `IONOS_SFTP_PASSWORD`.

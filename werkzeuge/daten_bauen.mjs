@@ -1,4 +1,4 @@
-// Builds the slim data files for the MapLibre prototype.
+// Builds the slim data files for the MapLibre map (index.html).
 //
 //   cd werkzeuge && npm install && node daten_bauen.mjs
 //

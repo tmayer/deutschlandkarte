@@ -1,6 +1,6 @@
 # Prüft die Karte bei jedem Push und spielt sie bei Änderungen auf main per SFTP nach IONOS.
 # Auf dem Server liegt danach:
-#   /tools/deutschlandkarte/index.html   (= prototyp.html)
+#   /tools/deutschlandkarte/index.html
 #   /tools/deutschlandkarte/daten/…
 #   /tools/deutschlandkarte/.htaccess    (Kompression, Caching)
 # Benötigte Secrets (Settings → Secrets and variables → Actions), dieselben wie bei Deutschlandreise:
@@ -18,7 +18,7 @@ name: Prüfen und deployen
 on:
   push:
     branches: [main]
-    paths: ['prototyp.html', 'daten/**', 'deploy/**', '.github/workflows/deploy.yml']
+    paths: ['index.html', 'daten/**', 'deploy/**', '.github/workflows/deploy.yml']
   pull_request:
   workflow_dispatch:
 
@@ -34,7 +34,7 @@ jobs:
       - name: JavaScript-Syntax der Seite
         run: |
           # Den Inline-Script-Block (ohne src) herausziehen und prüfen.
-          awk '/<script>/{f=1;next}/<\/script>/{f=0}f' prototyp.html > /tmp/seite.js
+          awk '/<script>/{f=1;next}/<\/script>/{f=0}f' index.html > /tmp/seite.js
           node --check /tmp/seite.js
       - name: Daten sind gültiges JSON
         run: for f in daten/*.json daten/gemeinden/*.json; do node -e "JSON.parse(require('fs').readFileSync('$f'))" || { echo "::error::$f ist kein gültiges JSON"; exit 1; }; done
@@ -83,7 +83,7 @@ jobs:
         if: steps.check.outputs.ok == 'true'
         run: |
           mkdir -p site
-          cp prototyp.html site/index.html
+          cp index.html site/index.html
           cp -R daten site/daten
           cp deploy/.htaccess site/.htaccess
           # Versionsnummer gegen veraltete Browser-Caches
