@@ -231,6 +231,7 @@
     .tools button + button { border-top: 1px solid #ddd; }
     .tools button[aria-pressed="true"] { background: #dbeafe; }
     .tools button:disabled { opacity: 0.35; cursor: default; }
+    #panel.hidden { display: none; }
 
     #loading {
       position: fixed;
@@ -283,7 +284,11 @@
       #wiki p { -webkit-line-clamp: 4; }
       #tip { display: none; }
       .desktop-only { display: none; }
-      .maplibregl-ctrl-top-right { top: 56px; }
+      /* Toolbar on the left, where the thumb reaches it */
+      .maplibregl-ctrl-top-right { top: 56px; right: auto; left: 0; }
+      .maplibregl-ctrl-top-right .maplibregl-ctrl { float: left; margin: 10px 0 0 8px; }
+      .tools button { width: 40px; height: 40px; line-height: 40px; font-size: 18px; }
+      #panel.hidden { display: flex; }
       .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }
       #loading { bottom: auto; top: 70px; }
     }
@@ -398,21 +403,23 @@
         const visible = panel ? panel.offsetHeight - sheetOffset() : 200;
         return { top: 66, bottom: visible + 12, left: 10, right: 10 };
       }
-      return { top: 40, bottom: 40, left: 380, right: 70 };
+      const panelShown = !document.getElementById("panel")?.classList.contains("hidden");
+      return { top: 40, bottom: 40, left: panelShown ? 380 : 70, right: 70 };
     }
 
     // ------------------------------------------------------------------
-    // Toolbar on the right
+    // Toolbar (top right on desktop, top left on phones)
     // ------------------------------------------------------------------
     class Tools {
       onAdd() {
         const el = document.createElement("div");
         el.className = "maplibregl-ctrl maplibregl-ctrl-group tools";
         el.innerHTML = `
-          <button id="t-home" title="Ganz Deutschland">⌂</button>
-          <button id="t-up" title="Eine Ebene hoch (Esc)">↑</button>
+          <button id="t-home" title="Ganz Deutschland">🏠</button>
+          <button id="t-up" title="Eine Ebene zurück (Esc)">↩</button>
+          <button id="t-labels" title="Beschriftung ausblenden" aria-pressed="true">🏷️</button>
           <button id="t-plates" title="Kfz-Kennzeichen anzeigen" aria-pressed="false">🚘</button>
-          <button id="t-labels" title="Beschriftung ausblenden" aria-pressed="true">Aa</button>`;
+          <button id="t-info" title="Info-Feld ausblenden" aria-pressed="true">ℹ️</button>`;
         return el;
       }
       onRemove() {}
@@ -1179,7 +1186,18 @@
         $("t-labels").title = labelsOn ? "Beschriftung ausblenden" : "Beschriftung einblenden";
         applyLabelVisibility();
       };
+      $("t-info").onclick = () => {
+        if (isSmall()) return setSheetCollapsed(!sheetCollapsed);
+        $("panel").classList.toggle("hidden");
+        syncInfoButton();
+      };
 
+    }
+
+    function syncInfoButton() {
+      const shown = isSmall() ? !sheetCollapsed : !$("panel").classList.contains("hidden");
+      $("t-info").setAttribute("aria-pressed", String(shown));
+      $("t-info").title = shown ? "Info-Feld ausblenden" : "Info-Feld einblenden";
     }
 
     function bindSearch() {
@@ -1223,6 +1241,7 @@
       panel.style.transform = isSmall() ? `translateY(${sheetOffset()}px)` : "";
       panel.classList.toggle("collapsed", isSmall() && sheetCollapsed);
       if (sheetCollapsed) panel.scrollTop = 0;
+      if ($("t-info")) syncInfoButton();
     }
 
     function setSheetCollapsed(collapsed) {
