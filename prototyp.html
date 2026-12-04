@@ -186,6 +186,7 @@
       overflow: hidden;
     }
     #wiki a { display: inline-block; margin-top: 6px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13px; }
+    #grip { display: none; }
     #hint { margin-top: 12px; font-size: 13px; color: var(--muted); line-height: 1.5; }
     #hint:empty { display: none; }
     kbd {
@@ -248,7 +249,35 @@
     /* ---------- small screens: panel becomes a bottom sheet ---------- */
     @media (max-width: 700px) {
       #side { top: 8px; left: 8px; right: 8px; width: auto; bottom: 8px; max-height: none; justify-content: space-between; }
-      #panel { max-height: 42vh; }
+      #panel {
+        max-height: 42vh;
+        display: flex;
+        flex-direction: column;
+        padding-top: 0;
+        transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+        will-change: transform;
+      }
+      #panel.dragging { transition: none; }
+      #panel.collapsed { overflow: hidden; }
+      #levels { order: 10; margin: 12px 0 0; }
+      #grip {
+        display: block;
+        flex: none;
+        height: 22px;
+        margin: 0 -16px;
+        cursor: grab;
+        touch-action: none;
+      }
+      #grip::before {
+        content: "";
+        display: block;
+        width: 38px;
+        height: 5px;
+        margin: 8px auto 0;
+        border-radius: 3px;
+        background: rgba(15, 23, 42, 0.22);
+      }
+      #crumbs, #title, #meta { touch-action: none; }
       #title { font-size: 19px; }
       #wiki img { width: 64px; height: 64px; }
       #wiki p { -webkit-line-clamp: 4; }
@@ -270,6 +299,7 @@
       <ul id="results" role="listbox"></ul>
     </div>
     <section id="panel" class="card" aria-live="polite">
+      <div id="grip" role="button" tabindex="0" aria-label="Info-Feld ein- oder ausklappen"></div>
       <div id="levels" role="group" aria-label="Ebene">
         <button data-level="states">Länder</button>
         <button data-level="counties">Kreise</button>
@@ -335,6 +365,8 @@
     let hovered = null;
     let platesOn = false;
     let labelsOn = true;
+    let sheetCollapsed = false; // bottom sheet on small screens
+    let dragOffset = null;
 
     const $ = (id) => document.getElementById(id);
     const isSmall = () => window.matchMedia("(max-width: 700px)").matches;
@@ -359,8 +391,9 @@
 
     function framePadding() {
       if (isSmall()) {
-        const sheet = document.getElementById("panel")?.offsetHeight || 200;
-        return { top: 70, bottom: sheet + 24, left: 24, right: 24 };
+        const panel = document.getElementById("panel");
+        const visible = panel ? panel.offsetHeight - sheetOffset() : 200;
+        return { top: 70, bottom: visible + 24, left: 24, right: 24 };
       }
       return { top: 40, bottom: 40, left: 380, right: 70 };
     }
@@ -1131,6 +1164,91 @@
       });
     }
     bindSearch();
+
+    // ------------------------------------------------------------------
+    // Bottom sheet on small screens: drag the panel down with the thumb so
+    // that only the title stays visible, drag it up (or tap) to open it.
+    // ------------------------------------------------------------------
+    function sheetMaxOffset() {
+      const panel = $("panel");
+      const peek = $("title").getBoundingClientRect().bottom - panel.getBoundingClientRect().top + 12;
+      return Math.max(0, panel.offsetHeight - peek);
+    }
+
+    function sheetOffset() {
+      if (!isSmall()) return 0;
+      if (dragOffset != null) return dragOffset;
+      return sheetCollapsed ? sheetMaxOffset() : 0;
+    }
+
+    function applySheet() {
+      const panel = $("panel");
+      panel.style.transform = isSmall() ? `translateY(${sheetOffset()}px)` : "";
+      panel.classList.toggle("collapsed", isSmall() && sheetCollapsed);
+      if (sheetCollapsed) panel.scrollTop = 0;
+    }
+
+    function setSheetCollapsed(collapsed) {
+      sheetCollapsed = collapsed;
+      applySheet();
+    }
+
+    function bindSheet() {
+      const panel = $("panel");
+      const handles = "#grip, #crumbs, #title, #meta";
+      let start = null;
+
+      panel.addEventListener("pointerdown", (e) => {
+        if (!isSmall() || !e.target.closest(handles)) return;
+        start = { y: e.clientY, t: e.timeStamp, offset: sheetOffset(), moved: false, target: e.target };
+      });
+
+      panel.addEventListener("pointermove", (e) => {
+        if (!start) return;
+        const dy = e.clientY - start.y;
+        if (!start.moved && Math.abs(dy) < 6) return;
+        if (!start.moved) panel.setPointerCapture(e.pointerId);
+        start.moved = true;
+        panel.classList.add("dragging");
+        dragOffset = Math.min(sheetMaxOffset(), Math.max(0, start.offset + dy));
+        applySheet();
+        start.lastY = e.clientY;
+        start.lastT = e.timeStamp;
+      });
+
+      const end = (e) => {
+        if (!start) return;
+        panel.classList.remove("dragging");
+        if (!start.moved) {
+          // A tap on the grip or the title toggles; taps on links still work.
+          if (!start.target.closest("button, a")) setSheetCollapsed(!sheetCollapsed);
+        } else {
+          const velocity = (e.clientY - start.y) / Math.max(1, e.timeStamp - start.t);
+          const max = sheetMaxOffset();
+          const collapse = Math.abs(velocity) > 0.4 ? velocity > 0 : dragOffset > max / 2;
+          dragOffset = null;
+          setSheetCollapsed(collapse);
+        }
+        dragOffset = null;
+        start = null;
+      };
+      panel.addEventListener("pointerup", end);
+      panel.addEventListener("pointercancel", end);
+
+      $("grip").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setSheetCollapsed(!sheetCollapsed);
+        }
+      });
+
+      // Content and screen size change the panel height; keep the sheet in place.
+      new ResizeObserver(() => {
+        if (dragOffset == null) applySheet();
+      }).observe(panel);
+      window.matchMedia("(max-width: 700px)").addEventListener("change", applySheet);
+    }
+    bindSheet();
 
     function applyLabelVisibility() {
       const set = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
