@@ -396,7 +396,7 @@
       if (isSmall()) {
         const panel = document.getElementById("panel");
         const visible = panel ? panel.offsetHeight - sheetOffset() : 200;
-        return { top: 70, bottom: visible + 24, left: 24, right: 24 };
+        return { top: 66, bottom: visible + 12, left: 10, right: 10 };
       }
       return { top: 40, bottom: 40, left: 380, right: 70 };
     }
@@ -833,13 +833,47 @@
     // ------------------------------------------------------------------
     // Camera
     // ------------------------------------------------------------------
-    function flyToFeature(feature, { minZoom = 0, maxZoom = 13 } = {}) {
+    // Camera that shows `feature` (or all of Germany) in the part of the
+    // screen that is not covered by the panel.
+    function cameraFor({ feature = null, minZoom = 0, maxZoom = 13, keepZoom = false } = {}) {
+      const padding = framePadding();
+      if (!feature) {
+        const camera = map.cameraForBounds(GERMANY_BOUNDS, { padding });
+        return camera && { center: camera.center, zoom: camera.zoom };
+      }
       const [w, s, e, n] = feature.properties.BB;
-      const camera = map.cameraForBounds([[w, s], [e, n]], { padding: framePadding() });
-      if (!camera) return;
-      const zoom = Math.max(minZoom, Math.min(maxZoom, camera.zoom));
-      const center = zoom > camera.zoom ? feature.properties.LP : camera.center;
-      map.flyTo({ center, zoom, speed: 1.1, curve: 1.5 }, { byApp: true });
+      const camera = map.cameraForBounds([[w, s], [e, n]], { padding });
+      if (!camera) return null;
+      const zoom = keepZoom ? map.getZoom() : Math.max(minZoom, Math.min(maxZoom, camera.zoom));
+      if (zoom <= camera.zoom && !keepZoom) return { center: camera.center, zoom };
+      // Zoomed in further than the whole area: centre its label point in the
+      // visible part of the screen.
+      return {
+        center: feature.properties.LP,
+        zoom,
+        offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2],
+      };
+    }
+
+    function flyToFeature(feature, options = {}) {
+      const camera = cameraFor({ feature, ...options });
+      if (camera) map.flyTo({ ...camera, speed: 1.1, curve: 1.5 }, { byApp: true });
+    }
+
+    // What the view is meant to frame at the current level, if anything.
+    function frameTarget() {
+      const level = activeLevel();
+      if (level === "states") return {};
+      if (level === "counties" && focus.state) {
+        return { feature: focus.state, minZoom: Z1 + 0.25, maxZoom: Z2 - 0.4 };
+      }
+      if (level === "municipalities" && focus.municipality) {
+        return { feature: focus.municipality, keepZoom: true };
+      }
+      if (level === "municipalities" && focus.county) {
+        return { feature: focus.county, minZoom: Z2 + 0.25, maxZoom: 12 };
+      }
+      return null;
     }
 
     function fittedZoom(feature) {
@@ -1192,8 +1226,24 @@
     }
 
     function setSheetCollapsed(collapsed) {
+      if (collapsed === sheetCollapsed) return applySheet();
+      const target = isSmall() && byId.states.size ? frameTarget() : null;
+      const before = target && cameraFor(target);
+      const bottomBefore = framePadding().bottom;
+
       sheetCollapsed = collapsed;
       applySheet();
+      if (!isSmall() || !byId.states.size) return;
+
+      // If the map was framing the current area, frame it again in the new
+      // space; otherwise just keep the visible centre where it was.
+      const framing = before && (target.keepZoom || Math.abs(before.zoom - map.getZoom()) < 0.6);
+      if (framing) {
+        map.easeTo({ ...cameraFor(target), duration: 420 }, { byApp: true });
+      } else {
+        const delta = framePadding().bottom - bottomBefore;
+        map.panBy([0, delta / 2], { duration: 420 }, { byApp: true });
+      }
     }
 
     function bindSheet() {
