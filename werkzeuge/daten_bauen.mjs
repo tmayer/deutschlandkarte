@@ -91,9 +91,25 @@ function areaKm2(geometry) {
   return Math.round(sum * k * 110.57);
 }
 
+// Removing the water areas leaves small holes (reservoirs, lakes) inside the
+// land. They would show up as stray outline pieces, so holes below a size are
+// filled again. Real enclaves, such as cities inside a county or Berlin inside
+// Brandenburg, are far larger than the limit.
+function fillSmallHoles(geometry, maxKm2) {
+  const k = Math.cos((51 * Math.PI) / 180) * 111.32 * 110.57;
+  const keep = (polygon) => [polygon[0], ...polygon.slice(1).filter((ring) => ringArea(ring) * k >= maxKm2)];
+  if (geometry.type === "Polygon") return { ...geometry, coordinates: keep(geometry.coordinates) };
+  if (geometry.type === "MultiPolygon") return { ...geometry, coordinates: geometry.coordinates.map(keep) };
+  return geometry;
+}
+let filledHoles = 0;
+function countHoles(geometry) {
+  return polygonsOf(geometry).reduce((n, p) => n + p.length - 1, 0);
+}
+
 // Merges all geometries that share the same key into one geometry and returns
 // GeoJSON features with slim properties.
-function landFeatures({ topology, object }, keep) {
+function landFeatures({ topology, object }, keep, maxHoleKm2 = 0) {
   const groups = new Map();
   for (const geometry of object.geometries) {
     const props = geometry.properties;
@@ -104,9 +120,14 @@ function landFeatures({ topology, object }, keep) {
   }
   const features = [];
   for (const [key, geometries] of groups) {
-    const geometry = geometries.length === 1
+    let geometry = geometries.length === 1
       ? topojsonClient.feature(topology, geometries[0]).geometry
       : topojsonClient.merge(topology, geometries);
+    if (maxHoleKm2) {
+      const before = countHoles(geometry);
+      geometry = fillSmallHoles(geometry, maxHoleKm2);
+      filledHoles += before - countHoles(geometry);
+    }
     const properties = keep(geometries[0].properties, key);
     properties.LP = labelPointOf(geometry);
     properties.BB = bboxOf(geometry);
@@ -138,7 +159,7 @@ const counties = landFeatures(readTopology("germany_counties_with_kfz_full_v2.js
   GEN: p.GEN,
   BEZ: p.BEZ,
   KFZ: p.KFZ ? String(p.KFZ).trim() : "",
-}));
+}), 15);
 
 // States are merged from the counties so that their borders match exactly
 // and share arcs in the topology.
@@ -146,10 +167,12 @@ const countySource = readTopology("germany_counties_with_kfz_full_v2.json");
 const countyLand = countySource.object.geometries.filter((g) => g.properties.GF === 4);
 const states = [];
 for (const rs of [...new Set(countyLand.map((g) => String(g.properties.RS).slice(0, 2)))].sort()) {
-  const geometry = topojsonClient.merge(
+  const merged = topojsonClient.merge(
     countySource.topology,
     countyLand.filter((g) => String(g.properties.RS).startsWith(rs))
   );
+  const geometry = fillSmallHoles(merged, 15);
+  filledHoles += countHoles(merged) - countHoles(geometry);
   states.push({
     type: "Feature",
     id: rs,
@@ -172,6 +195,7 @@ const municipalities = landFeatures(readTopology("germany_municipalities_with_wi
   return props;
 });
 
+console.log(`filled ${filledHoles} small holes in states and counties`);
 writeTopology("laender_kreise.json", { states, counties });
 // One municipality file per state, so the map only loads what is in view.
 fs.rmSync(out("gemeinden"), { recursive: true, force: true });
