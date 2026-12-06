@@ -1,18 +1,18 @@
 {
   "name": "werkzeuge",
   "version": "1.0.0",
-  "description": "",
+  "description": "Baut die Kartendaten aus VG25 (node vg25_bauen.mjs)",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "bauen": "node vg25_bauen.mjs",
+    "server": "python3 server.py"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "polylabel": "^2.1.0",
-    "topojson-client": "^3.1.0",
-    "topojson-server": "^3.0.1"
+    "topojson-client": "^3.1.0"
   },
   "type": "module"
 }

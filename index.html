@@ -361,7 +361,7 @@
   <div id="loading" class="card">Gemeinden werden geladen …</div>
 
   <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+  <script src="https://unpkg.com/pmtiles@4/dist/pmtiles.js"></script>
   <script>
     // ------------------------------------------------------------------
     // Semantic zoom: below Z1 the map shows states, between Z1 and Z2
@@ -384,7 +384,13 @@
     const FONT_BOLD = ["Noto Sans Bold"];
     const LEVELS = ["states", "districts", "counties", "municipalities"];
     const FILL = { states: "state-fill", districts: "district-fill", counties: "county-fill", municipalities: "muni-fill" };
-    const SOURCE = { states: "states", districts: "districts", counties: "counties", municipalities: "municipalities" };
+    // All shapes come from one vector tile file (BKG VG25, © BKG, CC BY 4.0),
+    // one source layer per level. The map loads only the tiles in view.
+    const SOURCE_LAYER = { states: "laender", districts: "bezirke", counties: "kreise", municipalities: "gemeinden" };
+    const MASK_BOX = [2, 44.5, 19.5, 57.5]; // must match werkzeuge/vg25_bauen.mjs
+    const tiles = (level) => ({ source: "karte", "source-layer": SOURCE_LAYER[level] });
+    const protocol = new pmtiles.Protocol();
+    maplibregl.addProtocol("pmtiles", protocol.tile);
 
     // States with Regierungsbezirke.
     const DISTRICT_STATES = ["05", "06", "08", "09"];
@@ -417,17 +423,6 @@
       ...Object.entries(STATE_COLORS).flatMap(([rs, hex]) => TONES.flatMap((t, i) => [rs + i, shade(hex, t)])),
       "#cbd5e1"];
 
-    // Greedy colouring with four tones over the topology's neighbour graph.
-    function assignTones(topology, object, features) {
-      const neighbors = topojson.neighbors(object.geometries);
-      features.forEach((f, i) => {
-        const used = new Set(neighbors[i].map((j) => features[j].properties.T));
-        let tone = 0;
-        while (used.has(tone) && tone < 3) tone++;
-        f.properties.T = tone;
-      });
-    }
-
     const BEZ_SHORT = {
       "Landkreis": "Lkr.",
       "Kreis": "Kreis",
@@ -440,6 +435,7 @@
     // ------------------------------------------------------------------
     const byId = { states: new Map(), districts: new Map(), counties: new Map(), municipalities: new Map() };
     const municipalityFeatures = [];
+    let municipalityCount = 0;
     const municipalityLoads = new Map();
     let searchIndex = null;
 
@@ -502,7 +498,9 @@
     // ------------------------------------------------------------------
     // Fetch our data right away and draw as soon as the style is ready,
     // without waiting for the base map tiles ("load" would wait for them).
-    const topologyRequest = fetch(`daten/laender_kreise.json?v=${VERSION}`).then((r) => r.json());
+    // Names, label points, boxes and areas; the shapes are in the tiles.
+    const asFeatures = (items) => ({ features: items.map((properties) => ({ properties })) });
+    const areasRequest = fetch(`daten/gebiete.json?v=${VERSION}`).then((r) => r.json());
     map.once("style.load", async () => {
       // The base map should only give orientation: drop its labels and borders,
       // our own layers name the areas.
@@ -512,15 +510,14 @@
         }
       }
 
-      const topology = await topologyRequest;
-      const states = topojson.feature(topology, topology.objects.states);
-      const districts = topojson.feature(topology, topology.objects.districts);
-      const counties = topojson.feature(topology, topology.objects.counties);
+      const areas = await areasRequest;
+      municipalityCount = areas.municipalityCount;
+      const states = asFeatures(areas.states);
+      const districts = asFeatures(areas.districts);
+      const counties = asFeatures(areas.counties);
       states.features.forEach((f) => byId.states.set(f.properties.RS, f));
       districts.features.forEach((f) => byId.districts.set(f.properties.RS, f));
       counties.features.forEach((f) => byId.counties.set(f.properties.RS, f));
-      assignTones(topology, topology.objects.districts, districts.features);
-      assignTones(topology, topology.objects.counties, counties.features);
 
       map.addImage("plate", makePlateImage(), {
         pixelRatio: 2,
@@ -539,7 +536,7 @@
         Z2 = Z1 + 2.5;
       }
 
-      addSources(states, districts, counties, topojson.merge(topology, topology.objects.states.geometries));
+      addSources(states, districts, counties);
       addLayers();
       bindEvents();
       // Rendered features are needed to find the area at the centre.
@@ -566,24 +563,27 @@
       };
     }
 
-    function addSources(states, districts, counties, germany) {
-      const polygons = germany.type === "Polygon" ? [germany.coordinates] : germany.coordinates;
-      const mask = {
-        type: "Feature",
-        properties: {},
-        geometry: {
-          type: "Polygon",
-          coordinates: [[[-30, 30], [50, 30], [50, 75], [-30, 75], [-30, 30]], ...polygons.map((p) => p[0])],
-        },
-      };
-      map.addSource("mask", { type: "geojson", data: mask });
-      map.addSource("states", { type: "geojson", data: states, promoteId: "RS" });
-      map.addSource("districts", { type: "geojson", data: districts, promoteId: "RS" });
-      map.addSource("counties", { type: "geojson", data: counties, promoteId: "RS" });
-      map.addSource("municipalities", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
+    function addSources(states, districts, counties) {
+      map.addSource("karte", {
+        type: "vector",
+        url: `pmtiles://${new URL(`daten/karte.pmtiles?v=${VERSION}`, location.href)}`,
         promoteId: "RS",
+        attribution: '<a href="https://gdz.bkg.bund.de">© BKG</a> (CC BY 4.0)',
+      });
+      const [w, s, e, n] = MASK_BOX;
+      map.addSource("mask-outer", {
+        type: "geojson",
+        data: {
+          type: "Feature",
+          properties: {},
+          geometry: {
+            type: "Polygon",
+            coordinates: [
+              [[-30, 30], [50, 30], [50, 75], [-30, 75], [-30, 30]],
+              [[w, s], [w, n], [e, n], [e, s], [w, s]],
+            ],
+          },
+        },
       });
       map.addSource("state-labels", { type: "geojson", data: labelPoints(states.features) });
       map.addSource("district-labels", { type: "geojson", data: labelPoints(districts.features) });
@@ -606,27 +606,26 @@
     const pick = (on, off) => ["case", active, on, off];
 
     function addLayers() {
-      map.addLayer({
-        id: "mask",
-        type: "fill",
-        source: "mask",
-        paint: { "fill-color": "#f4f2ee", "fill-opacity": 0.78 },
-      });
+      // Veil outside Germany: a frame around the country from the tiles
+      // (exact border), the rest of the world as a plain rectangle.
+      const veil = { "fill-color": "#f4f2ee", "fill-opacity": 0.78, "fill-antialias": false };
+      map.addLayer({ id: "mask-outer", type: "fill", source: "mask-outer", paint: veil });
+      map.addLayer({ id: "mask", type: "fill", source: "karte", "source-layer": "maske", paint: veil });
 
       // Area fills, one per level, cross-fading with zoom.
       map.addLayer({
-        id: "state-fill", type: "fill", source: "states",
+        id: "state-fill", type: "fill", ...tiles("states"),
         paint: { "fill-color": stateColor, "fill-opacity": band(null, Z1, pick(0.78, 0.55)) },
       });
       map.addLayer({
-        id: "district-fill", type: "fill", source: "districts",
+        id: "district-fill", type: "fill", ...tiles("districts"),
         paint: { "fill-color": tonedColor, "fill-opacity": band(Z1, ZK, pick(0.75, 0.52)) },
       });
       // Counties start at Z1, or at ZK where districts come first.
       const countyOpacity = pick(0.72, 0.5);
       const laterInDistricts = (value) => ["case", inDistrictState, 0, value];
       map.addLayer({
-        id: "county-fill", type: "fill", source: "counties",
+        id: "county-fill", type: "fill", ...tiles("counties"),
         paint: {
           "fill-color": tonedColor,
           "fill-opacity": ["interpolate", ["linear"], ["zoom"],
@@ -639,7 +638,7 @@
         },
       });
       map.addLayer({
-        id: "muni-fill", type: "fill", source: "municipalities",
+        id: "muni-fill", type: "fill", ...tiles("municipalities"),
         paint: {
           "fill-color": tonedColor,
           "fill-opacity": ["interpolate", ["linear"], ["zoom"],
@@ -649,7 +648,7 @@
 
       // Spotlight: everything outside the focused state / county is washed out.
       map.addLayer({
-        id: "state-dim", type: "fill", source: "states",
+        id: "state-dim", type: "fill", ...tiles("states"),
         filter: ["==", ["get", "RS"], "--"],
         paint: {
           "fill-color": "#faf9f6",
@@ -658,7 +657,7 @@
         },
       });
       map.addLayer({
-        id: "district-dim", type: "fill", source: "districts",
+        id: "district-dim", type: "fill", ...tiles("districts"),
         filter: ["==", ["get", "RS"], "--"],
         paint: {
           "fill-color": "#faf9f6",
@@ -666,7 +665,7 @@
         },
       });
       map.addLayer({
-        id: "county-dim", type: "fill", source: "counties",
+        id: "county-dim", type: "fill", ...tiles("counties"),
         filter: ["==", ["get", "RS"], "--"],
         paint: {
           "fill-color": "#faf9f6",
@@ -676,7 +675,7 @@
 
       // Borders: the coarser the level, the stronger the line.
       map.addLayer({
-        id: "muni-line", type: "line", source: "municipalities",
+        id: "muni-line", type: "line", ...tiles("municipalities"),
         paint: {
           "line-color": "#ffffff",
           "line-opacity": ["interpolate", ["linear"], ["zoom"], Z2 - 0.8, 0, Z2, 0.85, 13, 0.6],
@@ -684,7 +683,7 @@
         },
       });
       map.addLayer({
-        id: "county-line", type: "line", source: "counties",
+        id: "county-line", type: "line", ...tiles("counties"),
         paint: {
           "line-color": "#ffffff",
           "line-opacity": ["interpolate", ["linear"], ["zoom"],
@@ -693,7 +692,7 @@
         },
       });
       map.addLayer({
-        id: "district-line", type: "line", source: "districts",
+        id: "district-line", type: "line", ...tiles("districts"),
         layout: { "line-join": "round" },
         paint: {
           "line-color": "#3f4a5c",
@@ -702,7 +701,7 @@
         },
       });
       map.addLayer({
-        id: "state-line", type: "line", source: "states",
+        id: "state-line", type: "line", ...tiles("states"),
         layout: { "line-join": "round" },
         paint: {
           "line-color": "#3f4a5c",
@@ -714,7 +713,7 @@
       // Hover / selection outlines.
       for (const level of LEVELS) {
         map.addLayer({
-          id: `${level}-outline`, type: "line", source: SOURCE[level],
+          id: `${level}-outline`, type: "line", ...tiles(level),
           layout: { "line-join": "round" },
           paint: {
             "line-color": ["case", ["boolean", ["feature-state", "selected"], false], "#2f4bd1", "#1e293b"],
@@ -858,14 +857,11 @@
       $("loading").classList.add("on");
       const promise = fetch(`daten/gemeinden/${stateId}.json?v=${VERSION}`)
         .then((r) => r.json())
-        .then((topology) => {
-          const fc = topojson.feature(topology, topology.objects.municipalities);
-          assignTones(topology, topology.objects.municipalities, fc.features);
-          for (const f of fc.features) {
+        .then((items) => {
+          for (const f of asFeatures(items).features) {
             byId.municipalities.set(f.properties.RS, f);
             municipalityFeatures.push(f);
           }
-          map.getSource("municipalities").setData({ type: "FeatureCollection", features: municipalityFeatures });
           map.getSource("muni-labels").setData(labelPoints(municipalityFeatures));
           if (focus.county) renderPanel();
         })
@@ -925,7 +921,7 @@
 
     function setState(level, feature, key, value) {
       if (!feature) return;
-      map.setFeatureState({ source: SOURCE[level], id: feature.properties.RS }, { [key]: value });
+      map.setFeatureState({ source: "karte", sourceLayer: SOURCE_LAYER[level], id: feature.properties.RS }, { [key]: value });
     }
 
     // ------------------------------------------------------------------
@@ -1131,7 +1127,7 @@
 
       if (!current) {
         $("title").textContent = "Deutschland";
-        text(`16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(11224)} Gemeinden`);
+        text(`16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(municipalityCount)} Gemeinden`);
         $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> <kbd>Esc</kbd> geht eine Ebene hoch.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;

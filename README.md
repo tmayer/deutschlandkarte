@@ -11,8 +11,7 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
 - **Semantischer Zoom:** Länder, Regierungsbezirke, Kreise und Gemeinden blenden je
   nach Zoomstufe ineinander über. Die Schwellen richten sich nach der Bildschirmgröße.
   Regierungsbezirke gibt es nur in Bayern, Baden-Württemberg, Hessen und
-  Nordrhein-Westfalen; sie werden aus den Kreisen zusammengesetzt (3. Stelle des
-  Regionalschlüssels).
+  Nordrhein-Westfalen.
 - **Reinfliegen:** Ein Klick fliegt sanft auf die Fläche, die Umgebung wird
   aufgehellt, bleibt aber sichtbar. `Esc` oder ↑ geht eine Ebene hoch.
 - **Info-Feld** mit Pfad (Deutschland › Land › Kreis), Fläche, Kfz-Kennzeichen
@@ -21,26 +20,41 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
 - **Kennzeichen-Modus** zeigt die Kreise als Nummernschilder.
 - Die Kartenposition steht in der URL und lässt sich teilen.
 - Hintergrundkarte: [OpenFreeMap](https://openfreemap.org) (kostenlos, ohne Schlüssel).
+- Grenzen: VG25 des BKG, auch aus der Nähe passend zu den Straßen.
 
 ## Daten
 
-Die Dateien in `daten/` werden aus `topojson/` erzeugt:
+Die Flächen stammen aus den **Verwaltungsgebieten 1:25 000 (VG25)** des BKG
+(© BKG, Stand 31.12.2025, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+
+- `daten/karte.pmtiles`: Vektor-Kacheln mit den Formen aller Ebenen. Die Karte
+  lädt per HTTP-Range-Anfrage nur die Kacheln im Bild, grob von weit weg, fein
+  aus der Nähe.
+- `daten/gebiete.json`: Länder, Regierungsbezirke und Kreise (Name, Labelpunkt,
+  Ausdehnung, Fläche, Kennzeichen), ohne Formen
+- `daten/gemeinden/<Land>.json`: dasselbe für die Gemeinden, pro Land nachgeladen
+- `daten/suche.json`: Suchindex
+
+Kennzeichen und Wikipedia-Links kommen aus den älteren Dateien in `topojson/`
+und werden über den Regionalschlüssel zugeordnet.
+
+Neu bauen (dauert einige Minuten):
 
 ```bash
-cd werkzeuge && npm install && node daten_bauen.mjs
+brew install gdal tippecanoe
+# VG25 laden und entpacken, z. B. nach ~/Documents/deutschlandkarte_rohdaten/vg25/
+#   https://daten.gdz.bkg.bund.de/produkte/vg/vg25_ebenen/aktuell/vg25.utm32s.gpkg.zip
+cd werkzeuge && npm install && node vg25_bauen.mjs [Pfad/zu/DE_VG25.gpkg]
 ```
-
-Das Skript entfernt Wasserflächen, fügt mehrteilige Gemeinden zusammen, berechnet
-Labelpunkte und schreibt die Gemeinden pro Bundesland in eine eigene Datei. Die
-Karte lädt sie erst, wenn man in das Land hineinzoomt.
 
 ## Lokal starten
 
 ```bash
-python3 -m http.server 8773
+python3 werkzeuge/server.py
 ```
 
-Dann http://localhost:8773/ öffnen.
+Dann http://localhost:8773/ öffnen. Pythons eingebauter `http.server` reicht
+nicht, weil er keine Range-Anfragen kann.
 
 ## Deploy
 

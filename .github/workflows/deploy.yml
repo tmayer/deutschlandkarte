@@ -1,7 +1,7 @@
 # Prüft die Karte bei jedem Push und spielt sie bei Änderungen auf main per SFTP nach IONOS.
 # Auf dem Server liegt danach:
-#   /tools/deutschlandkarte/index.html
-#   /deutschland/daten/…
+#   /deutschland/index.html
+#   /deutschland/daten/…      (karte.pmtiles, gebiete.json, gemeinden/, suche.json)
 #   /deutschland/.htaccess    (Kompression, Caching)
 # Benötigte Secrets (Settings → Secrets and variables → Actions), dieselben wie bei Deutschlandreise:
 #   IONOS_SFTP_HOST         z. B. access-1234567890.webspace-host.com
@@ -38,10 +38,13 @@ jobs:
           node --check /tmp/seite.js
       - name: Daten sind gültiges JSON
         run: for f in daten/*.json daten/gemeinden/*.json; do node -e "JSON.parse(require('fs').readFileSync('$f'))" || { echo "::error::$f ist kein gültiges JSON"; exit 1; }; done
+      - name: Vektor-Kacheln vorhanden
+        run: |
+          head -c 7 daten/karte.pmtiles | grep -q PMTiles || { echo "::error::daten/karte.pmtiles fehlt oder ist keine PMTiles-Datei – bitte 'cd werkzeuge && node vg25_bauen.mjs' ausführen."; exit 1; }
       - name: Für jedes Bundesland gibt es eine Gemeindedatei
         run: |
           for rs in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16; do
-            [ -f "daten/gemeinden/$rs.json" ] || { echo "::error::daten/gemeinden/$rs.json fehlt – bitte 'cd werkzeuge && node daten_bauen.mjs' ausführen."; exit 1; }
+            [ -f "daten/gemeinden/$rs.json" ] || { echo "::error::daten/gemeinden/$rs.json fehlt – bitte 'cd werkzeuge && node vg25_bauen.mjs' ausführen."; exit 1; }
           done
 
   deployen:
