@@ -859,10 +859,10 @@
         id: "muni-labels", type: "symbol", source: "muni-labels", minzoom: Z2 - FADE,
         layout: {
           "text-field": ["get", "GEN"],
-          "text-font": FONT,
-          "text-size": size(9, 10.5, 12, 13.5, 15, 16),
+          "text-font": FONT_BOLD,
+          "text-size": size(9, 11.5, 12, 14, 15, 16),
           "text-max-width": 7,
-          "text-padding": 5,
+          "text-padding": 4,
           "symbol-sort-key": ["-", ["get", "KM"]],
         },
         paint: { ...halo, "text-opacity": ["interpolate", ["linear"], ["zoom"], Z2 - FADE, 0, Z2 + FADE, 1] },
