@@ -1081,6 +1081,7 @@
       map.setLayoutProperty("district-dim", "visibility", focus.district ? "visible" : "none");
       map.setFilter("county-dim", ["!=", ["get", "RS"], focus.county ? focus.county.properties.RS : "--"]);
       map.setLayoutProperty("county-dim", "visibility", focus.county ? "visible" : "none");
+      applyLabelVisibility();
       renderPanel();
     }
 
@@ -1518,7 +1519,10 @@
         show(hit.level, hit.feature);
       });
 
-      map.on("zoom", updateLevelButtons);
+      map.on("zoom", () => {
+        updateLevelButtons();
+        applyLabelVisibility();
+      });
       map.on("movestart", () => tip.classList.remove("on"));
       map.on("moveend", (e) => {
         loadMunicipalitiesInView();
@@ -1701,12 +1705,21 @@
       applyLabelVisibility();
     }
 
+    // Plates show only once the view has reached county level: while a
+    // state with districts is looked at on district level, the neighbouring
+    // states without districts keep their county names instead of plates.
+    const shownLayers = new Map();
     function applyLabelVisibility() {
-      const set = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-      for (const suffix of ["", "-d"]) {
-        set(`county-labels${suffix}`, !platesOn);
-        set(`county-plates${suffix}`, platesOn);
-      }
+      const set = (id, on) => {
+        if (shownLayers.get(id) === on) return;
+        shownLayers.set(id, on);
+        map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+      };
+      const plates = platesOn && activeLevel() !== "districts";
+      set("county-labels", !plates);
+      set("county-plates", plates);
+      set("county-labels-d", !platesOn);
+      set("county-plates-d", platesOn);
       set("muni-labels", !platesOn);
       set("muni-plates", platesOn);
     }
