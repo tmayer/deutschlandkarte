@@ -915,6 +915,26 @@
       return null;
     }
 
+    // What a click (or hover) at `point` picks. Outside the focused area the
+    // pick stays on the level of the focus: with a county selected, a click
+    // next to it selects the neighbouring county, not a municipality in it.
+    // Where that level does not exist (no districts, municipalities not
+    // loaded yet), the next coarser level is taken. Inside the focused area
+    // the click goes down to the level the zoom shows.
+    function targetAt(point) {
+      const order = ["municipalities", "counties", "districts", "states"];
+      const key = { municipalities: "municipality", counties: "county", districts: "district", states: "state" };
+      const focusLevel = order.find((level) => focus[key[level]]);
+      if (focusLevel && !containsPoint(focusLevel, focus[key[focusLevel]].properties.RS, point)) {
+        for (const level of order.slice(order.indexOf(focusLevel))) {
+          const hit = map.queryRenderedFeatures(point, { layers: [FILL[level]] })[0];
+          const feature = hit && byId[level].get(hit.properties.RS);
+          if (feature) return { level, feature };
+        }
+      }
+      return featureAt(point);
+    }
+
     function containsPoint(level, id, point) {
       return map.queryRenderedFeatures(point, { layers: [FILL[level]] }).some((f) => f.properties.RS === id);
     }
@@ -1177,9 +1197,13 @@
     }
 
     const wikiCache = new Map();
+    let wikiRequest = 0;
     async function renderWiki(title, forFeature) {
       const box = $("wiki");
       box.innerHTML = "";
+      // The panel may be redrawn while a summary loads; only the latest call
+      // may fill the box, or the text shows up twice.
+      const request = ++wikiRequest;
       if (!title) return;
       if (!wikiCache.has(title)) {
         wikiCache.set(title, fetch(`https://de.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`)
@@ -1188,7 +1212,7 @@
       }
       const summary = await wikiCache.get(title);
       const current = focus.municipality || focus.county || focus.district || focus.state;
-      if (current !== forFeature || !summary || summary.type !== "standard") return;
+      if (request !== wikiRequest || current !== forFeature || !summary || summary.type !== "standard") return;
       if (summary.thumbnail?.source) {
         box.append(Object.assign(document.createElement("img"), { src: summary.thumbnail.source, alt: "" }));
       }
@@ -1296,7 +1320,7 @@
       const tip = $("tip");
 
       map.on("mousemove", (e) => {
-        const hit = featureAt(e.point);
+        const hit = targetAt(e.point);
         const key = hit ? `${hit.level}:${hit.feature.properties.RS}` : null;
         if (key !== hovered?.key) {
           if (hovered) setState(hovered.level, hovered.feature, "hover", false);
@@ -1325,7 +1349,7 @@
       });
 
       map.on("click", (e) => {
-        const hit = featureAt(e.point);
+        const hit = targetAt(e.point);
         if (!hit) return;
         show(hit.level, hit.feature);
       });
