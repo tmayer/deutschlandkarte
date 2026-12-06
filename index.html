@@ -97,6 +97,11 @@
     #results li[aria-selected="true"], #results li:hover { background: var(--accent-soft); }
     #results .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     #results li > :first-child { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* Plate hits: a small plate in front of the county name */
+    #results .plate-hit > :first-child { display: flex; align-items: center; gap: 8px; }
+    #results .plate { font-size: 12px; flex: none; box-shadow: none; }
+    #results .plate span { padding: 3px 6px 2px; }
+    #results .plate::before { width: 11px; font-size: 7px; padding-bottom: 2px; background-size: 9px 9px; background-position: center 1px; }
 
     #panel {
       padding: 14px 16px 16px;
@@ -1358,7 +1363,39 @@
         scored.push([score, [0, 2, 3, 1][entry[2]], name.length, entry]);
       }
       scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
-      showResults(scored.slice(0, 8).map((s) => s[3]));
+      // Licence plate codes: exact hits on top, codes that start with the
+      // query (from two letters on) after the names.
+      const plates = plateMatches($("search").value.trim());
+      const names = scored.slice(0, 8 - Math.min(plates.exact.length, 4)).map((s) => s[3]);
+      showResults([...plates.exact, ...names, ...plates.prefix].slice(0, 10));
+    }
+
+    // Every code of every county, the old ones (Altkennzeichen) included.
+    let plateIndex = null;
+    function plateMatches(raw) {
+      const none = { exact: [], prefix: [] };
+      if (!/^[a-zäöü]{1,3}$/i.test(raw)) return none;
+      if (!plateIndex) {
+        plateIndex = [];
+        for (const county of byId.counties.values()) {
+          const codes = (county.properties.KFZ || "").split(/\s+/).filter(Boolean);
+          codes.forEach((code, i) => {
+            const entry = [countyName(county), county.properties.RS, 1];
+            entry.plate = code;
+            entry.old = i > 0;
+            entry.key = [code.toLowerCase(), normalize(code)];
+            plateIndex.push(entry);
+          });
+        }
+      }
+      const query = raw.toLowerCase(), plain = normalize(raw);
+      const exact = [], prefix = [];
+      for (const entry of plateIndex) {
+        if (entry.key.includes(query) || entry.key.includes(plain)) exact.push(entry);
+        else if (raw.length >= 2 && entry.key[0].startsWith(query)) prefix.push(entry);
+      }
+      prefix.sort((a, b) => a.plate.length - b.plate.length || a.plate.localeCompare(b.plate, "de"));
+      return { exact, prefix: prefix.slice(0, 4) };
     }
 
     function describe([, rs, level]) {
@@ -1382,8 +1419,22 @@
         const li = document.createElement("li");
         li.setAttribute("role", "option");
         li.setAttribute("aria-selected", i === selected ? "true" : "false");
-        li.append(Object.assign(document.createElement("span"), { textContent: entry[0] }));
-        li.append(Object.assign(document.createElement("span"), { className: "sub", textContent: describe(entry) }));
+        if (entry.plate) {
+          li.classList.add("plate-hit");
+          const head = document.createElement("span");
+          const plate = Object.assign(document.createElement("span"), { className: "plate" });
+          plate.append(Object.assign(document.createElement("span"), { textContent: entry.plate }));
+          head.append(plate, document.createTextNode(entry[0]));
+          li.append(head);
+          const state = byId.states.get(entry[1].slice(0, 2))?.properties.GEN || "";
+          li.append(Object.assign(document.createElement("span"), {
+            className: "sub",
+            textContent: `${entry.old ? "Altkennzeichen" : "Kennzeichen"} · ${state}`,
+          }));
+        } else {
+          li.append(Object.assign(document.createElement("span"), { textContent: entry[0] }));
+          li.append(Object.assign(document.createElement("span"), { className: "sub", textContent: describe(entry) }));
+        }
         li.onmousedown = (e) => {
           e.preventDefault();
           choose(entry);
@@ -1393,8 +1444,11 @@
       $("search").setAttribute("aria-expanded", list.length ? "true" : "false");
     }
 
-    async function choose([, rs, level]) {
+    async function choose(entry) {
+      const [, rs, level] = entry;
       showResults([]);
+      // A plate hit switches the map to plates, so the code shows there.
+      if (entry.plate) setPlates(true);
       $("search").value = "";
       $("search").blur();
       if (level === 0) return showState(byId.states.get(rs));
@@ -1480,10 +1534,7 @@
       $("t-search").onclick = () => setSearchOpen(!document.body.classList.contains("search-open"));
       $("t-up").onclick = goUp;
       $("t-plates").onclick = () => {
-        platesOn = !platesOn;
-        $("t-plates").setAttribute("aria-pressed", String(platesOn));
-        $("t-plates").title = platesOn ? "Namen anzeigen" : "Kfz-Kennzeichen anzeigen";
-        applyLabelVisibility();
+        setPlates(!platesOn);
         if (platesOn && map.getZoom() < ZK) map.easeTo({ zoom: ZK + 0.5, duration: 800 });
       };
     }
@@ -1624,6 +1675,13 @@
       window.matchMedia(SHEET_QUERY).addEventListener("change", applySheet);
     }
     bindSheet();
+
+    function setPlates(on) {
+      platesOn = on;
+      $("t-plates").setAttribute("aria-pressed", String(on));
+      $("t-plates").title = on ? "Namen anzeigen" : "Kfz-Kennzeichen anzeigen";
+      applyLabelVisibility();
+    }
 
     function applyLabelVisibility() {
       const set = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
