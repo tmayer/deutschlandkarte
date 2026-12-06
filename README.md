@@ -34,6 +34,7 @@ Die Flächen stammen aus den **Verwaltungsgebieten 1:25 000 (VG25)** des BKG
   Ausdehnung, Fläche, Kennzeichen), ohne Formen
 - `daten/gemeinden/<Land>.json`: dasselbe für die Gemeinden, pro Land nachgeladen
 - `daten/suche.json`: Suchindex
+- `daten/kennzeichen.json`: wo jedes Kfz-Kennzeichen auf Gemeindeebene steht
 
 Kennzeichen und Wikipedia-Links kommen aus den älteren Dateien in `topojson/`
 und werden über den Regionalschlüssel zugeordnet.
@@ -45,6 +46,14 @@ brew install gdal tippecanoe
 # VG25 laden und entpacken, z. B. nach ~/Documents/deutschlandkarte_rohdaten/vg25/
 #   https://daten.gdz.bkg.bund.de/produkte/vg/vg25_ebenen/aktuell/vg25.utm32s.gpkg.zip
 cd werkzeuge && npm install && node vg25_bauen.mjs [Pfad/zu/DE_VG25.gpkg]
+```
+
+Danach die Kennzeichen-Orte neu setzen. Das Skript liest die Herkunftsorte
+der Altkennzeichen aus der Wikipedia-„Liste der Kfz-Kennzeichen in
+Deutschland“ (HMÜ → Hann. Münden):
+
+```bash
+python3 werkzeuge/kennzeichen_orte.py
 ```
 
 ## Lokal starten

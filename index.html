@@ -602,8 +602,7 @@
             RS: f.properties.RS,
             GEN: f.properties.GEN,
             KM: f.properties.KM,
-            // Municipalities show the code of their county.
-            PLATE: (f.properties.KFZ ?? countyOf(f)?.properties.KFZ ?? "").split(/\s+/)[0] || "",
+            PLATE: (f.properties.KFZ || "").split(/\s+/)[0] || "",
           },
           geometry: { type: "Point", coordinates: f.properties.LP },
         })),
@@ -636,6 +635,19 @@
       map.addSource("district-labels", { type: "geojson", data: labelPoints(districts.features) });
       map.addSource("county-labels", { type: "geojson", data: labelPoints(counties.features) });
       map.addSource("muni-labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      // Closer in, each code once, roughly where it applies: the main code at
+      // the county, old codes at their towns (werkzeuge/kennzeichen_orte.py).
+      map.addSource("plates-fine", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      fetch(`daten/kennzeichen.json?v=${VERSION}`).then((r) => r.json()).then((plates) => {
+        map.getSource("plates-fine").setData({
+          type: "FeatureCollection",
+          features: plates.map(([code, lon, lat, stack, rs]) => ({
+            type: "Feature",
+            properties: { PLATE: code, STACK: stack, RS: rs, KM: byId.counties.get(rs)?.properties.KM || 0 },
+            geometry: { type: "Point", coordinates: [lon, lat] },
+          })),
+        });
+      });
     }
 
     // Opacity that fades in around `from` and out around `to` (zoom levels).
@@ -884,8 +896,14 @@
       });
       const muniFade = ["interpolate", ["linear"], ["zoom"], Z2 - FADE, 0, Z2 + FADE, 1];
       map.addLayer({
-        id: "muni-plates", type: "symbol", source: "muni-labels", minzoom: Z2 - FADE,
-        layout: plateLayout(size(9, 10, 12, 12, 15, 14)),
+        id: "muni-plates", type: "symbol", source: "plates-fine", minzoom: Z2 - FADE,
+        layout: {
+          ...plateLayout(size(9, 10, 12, 12, 15, 14)),
+          // Codes without a town of their own stack under the main code.
+          "text-offset": ["match", ["get", "STACK"], 1, ["literal", [0, 1.9]], 2, ["literal", [0, 3.8]],
+            3, ["literal", [0, 5.7]], ["literal", [0, 0]]],
+          "symbol-sort-key": ["+", ["get", "STACK"], ["-", 0, ["/", ["get", "KM"], 10000]]],
+        },
         paint: { "text-color": "#1a1a1a", "text-opacity": muniFade, "icon-opacity": muniFade },
       });
     }
