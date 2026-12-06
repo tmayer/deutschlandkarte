@@ -3,7 +3,7 @@
 //   cd werkzeuge && npm install && node daten_bauen.mjs
 //
 // Reads the original TopoJSON files in ../topojson and writes
-//   ../daten/laender_kreise.json  (states + counties, one topology)
+//   ../daten/laender_kreise.json  (states + Regierungsbezirke + counties, one topology)
 //   ../daten/gemeinden/<RS>.json  (municipalities per state, loaded lazily)
 //   ../daten/suche.json           (search index of all areas)
 //
@@ -181,6 +181,30 @@ for (const rs of [...new Set(countyLand.map((g) => String(g.properties.RS).slice
   });
 }
 
+// Regierungsbezirke, the level between state and county. Only four states
+// still have them; the third digit of a county's RS names its district.
+const DISTRICT_NAMES = {
+  "051": "Düsseldorf", "053": "Köln", "055": "Münster", "057": "Detmold", "059": "Arnsberg",
+  "064": "Darmstadt", "065": "Gießen", "066": "Kassel",
+  "081": "Stuttgart", "082": "Karlsruhe", "083": "Freiburg", "084": "Tübingen",
+  "091": "Oberbayern", "092": "Niederbayern", "093": "Oberpfalz", "094": "Oberfranken",
+  "095": "Mittelfranken", "096": "Unterfranken", "097": "Schwaben",
+};
+const districts = [];
+for (const [rs, name] of Object.entries(DISTRICT_NAMES)) {
+  const own = countyLand.filter((g) => String(g.properties.RS).startsWith(rs));
+  if (!own.length) throw new Error(`No counties for district ${rs}`);
+  const merged = topojsonClient.merge(countySource.topology, own);
+  const geometry = fillSmallHoles(merged, 15);
+  filledHoles += countHoles(merged) - countHoles(geometry);
+  districts.push({
+    type: "Feature",
+    id: rs,
+    properties: { RS: rs, GEN: name, LP: labelPointOf(geometry), BB: bboxOf(geometry), KM: areaKm2(geometry) },
+    geometry,
+  });
+}
+
 const municipalities = landFeatures(readTopology("germany_municipalities_with_wiki.json"), (p) => {
   const props = { RS: p.RS, GEN: p.GEN };
   if (p.WI) {
@@ -195,8 +219,8 @@ const municipalities = landFeatures(readTopology("germany_municipalities_with_wi
   return props;
 });
 
-console.log(`filled ${filledHoles} small holes in states and counties`);
-writeTopology("laender_kreise.json", { states, counties });
+console.log(`filled ${filledHoles} small holes in states, districts and counties`);
+writeTopology("laender_kreise.json", { states, districts, counties });
 // One municipality file per state, so the map only loads what is in view.
 fs.rmSync(out("gemeinden"), { recursive: true, force: true });
 for (const state of states) {
@@ -204,10 +228,10 @@ for (const state of states) {
   writeTopology(`gemeinden/${state.id}.json`, { municipalities: own });
 }
 
-// Search index: every state, county and municipality with its label point
+// Search index: every state, district, county and municipality with its label point
 // and bounding box. Loaded the first time the search box is used.
-const level = { states: 0, counties: 1, municipalities: 2 };
-const index = Object.entries({ states, counties, municipalities }).flatMap(([name, features]) =>
+const level = { states: 0, counties: 1, municipalities: 2, districts: 3 };
+const index = Object.entries({ states, districts, counties, municipalities }).flatMap(([name, features]) =>
   features.map((f) => [f.properties.GEN, f.properties.RS, level[name], f.properties.BB])
 );
 fs.writeFileSync(out("suche.json"), JSON.stringify(index));

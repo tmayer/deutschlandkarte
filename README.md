@@ -1,6 +1,6 @@
 # Deutschlandkarte
 
-Interaktive Karte von Deutschland mit Bundesländern, Kreisen und Gemeinden.
+Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreisen und Gemeinden.
 
 - `index.html`: die Karte, mit MapLibre GL (WebGL) und semantischem Zoom
 - `leaflet.html`: frühere Version (Leaflet + D3-SVG, Ebenenwechsel per Klick),
@@ -8,8 +8,11 @@ Interaktive Karte von Deutschland mit Bundesländern, Kreisen und Gemeinden.
 
 ## Funktionen
 
-- **Semantischer Zoom:** Länder, Kreise und Gemeinden blenden je nach Zoomstufe
-  ineinander über. Die Schwellen richten sich nach der Bildschirmgröße.
+- **Semantischer Zoom:** Länder, Regierungsbezirke, Kreise und Gemeinden blenden je
+  nach Zoomstufe ineinander über. Die Schwellen richten sich nach der Bildschirmgröße.
+  Regierungsbezirke gibt es nur in Bayern, Baden-Württemberg, Hessen und
+  Nordrhein-Westfalen; sie werden aus den Kreisen zusammengesetzt (3. Stelle des
+  Regionalschlüssels).
 - **Reinfliegen:** Ein Klick fliegt sanft auf die Fläche, die Umgebung wird
   aufgehellt, bleibt aber sichtbar. `Esc` oder ↑ geht eine Ebene hoch.
 - **Info-Feld** mit Pfad (Deutschland › Land › Kreis), Fläche, Kfz-Kennzeichen

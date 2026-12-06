@@ -105,7 +105,8 @@
     }
     #levels {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
       background: rgba(15, 23, 42, 0.06);
       border-radius: 10px;
       padding: 3px;
@@ -343,6 +344,7 @@
       <div id="grip" role="button" tabindex="0" aria-label="Info-Feld ein- oder ausklappen"></div>
       <div id="levels" role="group" aria-label="Ebene">
         <button data-level="states">Länder</button>
+        <button data-level="districts">Bezirke</button>
         <button data-level="counties">Kreise</button>
         <button data-level="municipalities">Gemeinden</button>
       </div>
@@ -363,8 +365,10 @@
   <script>
     // ------------------------------------------------------------------
     // Semantic zoom: below Z1 the map shows states, between Z1 and Z2
-    // counties, above Z2 municipalities. The layers cross-fade around
-    // these zoom levels instead of switching on click. Both thresholds are
+    // counties, above Z2 municipalities. In the four states that still have
+    // Regierungsbezirke (districts), these fill the range from Z1 to ZK and
+    // their counties only appear from ZK on. The layers cross-fade around
+    // these zoom levels instead of switching on click. All thresholds are
     // set relative to the zoom at which all of Germany fits the screen, so
     // a large monitor does not start out at county level.
     // ------------------------------------------------------------------
@@ -372,14 +376,20 @@
     const VERSION = "dev";
 
     let Z1 = 6.6;
-    let Z2 = 9.0;
+    let ZK = 7.6;
+    let Z2 = 9.1;
     const FADE = 0.35;
     const GERMANY_BOUNDS = [[5.87, 47.27], [15.04, 55.06]];
     const FONT = ["Noto Sans Regular"];
     const FONT_BOLD = ["Noto Sans Bold"];
-    const LEVELS = ["states", "counties", "municipalities"];
-    const FILL = { states: "state-fill", counties: "county-fill", municipalities: "muni-fill" };
-    const SOURCE = { states: "states", counties: "counties", municipalities: "municipalities" };
+    const LEVELS = ["states", "districts", "counties", "municipalities"];
+    const FILL = { states: "state-fill", districts: "district-fill", counties: "county-fill", municipalities: "muni-fill" };
+    const SOURCE = { states: "states", districts: "districts", counties: "counties", municipalities: "municipalities" };
+
+    // States with Regierungsbezirke.
+    const DISTRICT_STATES = ["05", "06", "08", "09"];
+    const hasDistricts = (f) => Boolean(f) && DISTRICT_STATES.includes(f.properties.RS.slice(0, 2));
+    const inDistrictState = ["in", ["slice", ["get", "RS"], 0, 2], ["literal", DISTRICT_STATES]];
 
     // Soft atlas colours; neighbouring states get clearly different hues.
     const STATE_COLORS = {
@@ -428,12 +438,12 @@
     // ------------------------------------------------------------------
     // Data
     // ------------------------------------------------------------------
-    const byId = { states: new Map(), counties: new Map(), municipalities: new Map() };
+    const byId = { states: new Map(), districts: new Map(), counties: new Map(), municipalities: new Map() };
     const municipalityFeatures = [];
     const municipalityLoads = new Map();
     let searchIndex = null;
 
-    const focus = { state: null, county: null, municipality: null };
+    const focus = { state: null, district: null, county: null, municipality: null };
     let hovered = null;
     let platesOn = false;
     let sheetCollapsed = false; // bottom sheet on small screens
@@ -504,9 +514,12 @@
 
       const topology = await topologyRequest;
       const states = topojson.feature(topology, topology.objects.states);
+      const districts = topojson.feature(topology, topology.objects.districts);
       const counties = topojson.feature(topology, topology.objects.counties);
       states.features.forEach((f) => byId.states.set(f.properties.RS, f));
+      districts.features.forEach((f) => byId.districts.set(f.properties.RS, f));
       counties.features.forEach((f) => byId.counties.set(f.properties.RS, f));
+      assignTones(topology, topology.objects.districts, districts.features);
       assignTones(topology, topology.objects.counties, counties.features);
 
       map.addImage("plate", makePlateImage(), {
@@ -522,10 +535,11 @@
       const home = map.cameraForBounds(GERMANY_BOUNDS, { padding: framePadding() });
       if (home) {
         Z1 = Math.min(7.6, Math.max(5.4, home.zoom + 0.9));
-        Z2 = Z1 + 2.4;
+        ZK = Z1 + 1.0;
+        Z2 = Z1 + 2.5;
       }
 
-      addSources(states, counties, topojson.merge(topology, topology.objects.states.geometries));
+      addSources(states, districts, counties, topojson.merge(topology, topology.objects.states.geometries));
       addLayers();
       bindEvents();
       // Rendered features are needed to find the area at the centre.
@@ -552,7 +566,7 @@
       };
     }
 
-    function addSources(states, counties, germany) {
+    function addSources(states, districts, counties, germany) {
       const polygons = germany.type === "Polygon" ? [germany.coordinates] : germany.coordinates;
       const mask = {
         type: "Feature",
@@ -564,6 +578,7 @@
       };
       map.addSource("mask", { type: "geojson", data: mask });
       map.addSource("states", { type: "geojson", data: states, promoteId: "RS" });
+      map.addSource("districts", { type: "geojson", data: districts, promoteId: "RS" });
       map.addSource("counties", { type: "geojson", data: counties, promoteId: "RS" });
       map.addSource("municipalities", {
         type: "geojson",
@@ -571,6 +586,7 @@
         promoteId: "RS",
       });
       map.addSource("state-labels", { type: "geojson", data: labelPoints(states.features) });
+      map.addSource("district-labels", { type: "geojson", data: labelPoints(districts.features) });
       map.addSource("county-labels", { type: "geojson", data: labelPoints(counties.features) });
       map.addSource("muni-labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     }
@@ -603,8 +619,24 @@
         paint: { "fill-color": stateColor, "fill-opacity": band(null, Z1, pick(0.78, 0.55)) },
       });
       map.addLayer({
+        id: "district-fill", type: "fill", source: "districts",
+        paint: { "fill-color": tonedColor, "fill-opacity": band(Z1, ZK, pick(0.75, 0.52)) },
+      });
+      // Counties start at Z1, or at ZK where districts come first.
+      const countyOpacity = pick(0.72, 0.5);
+      const laterInDistricts = (value) => ["case", inDistrictState, 0, value];
+      map.addLayer({
         id: "county-fill", type: "fill", source: "counties",
-        paint: { "fill-color": tonedColor, "fill-opacity": band(Z1, Z2, pick(0.72, 0.5)) },
+        paint: {
+          "fill-color": tonedColor,
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"],
+            Z1 - FADE, 0,
+            Z1 + FADE, laterInDistricts(countyOpacity),
+            ZK - FADE, laterInDistricts(countyOpacity),
+            ZK + FADE, countyOpacity,
+            Z2 - FADE, countyOpacity,
+            Z2 + FADE, 0],
+        },
       });
       map.addLayer({
         id: "muni-fill", type: "fill", source: "municipalities",
@@ -623,6 +655,14 @@
           "fill-color": "#faf9f6",
           "fill-opacity": ["interpolate", ["linear"], ["zoom"], Z1 - 0.8, 0, Z1 + 0.2, 0.6],
           "fill-opacity-transition": { duration: 400 },
+        },
+      });
+      map.addLayer({
+        id: "district-dim", type: "fill", source: "districts",
+        filter: ["==", ["get", "RS"], "--"],
+        paint: {
+          "fill-color": "#faf9f6",
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"], ZK - 0.8, 0, ZK + 0.2, 0.5],
         },
       });
       map.addLayer({
@@ -647,8 +687,18 @@
         id: "county-line", type: "line", source: "counties",
         paint: {
           "line-color": "#ffffff",
-          "line-opacity": ["interpolate", ["linear"], ["zoom"], Z1 - 0.8, 0, Z1, 0.95, Z2 + 0.5, 0.95, 13, 0.7],
+          "line-opacity": ["interpolate", ["linear"], ["zoom"],
+            Z1 - 0.8, 0, Z1, laterInDistricts(0.95), ZK - 0.5, laterInDistricts(0.95), ZK, 0.95, Z2 + 0.5, 0.95, 13, 0.7],
           "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.5, 9, 1.1, 13, 1.3],
+        },
+      });
+      map.addLayer({
+        id: "district-line", type: "line", source: "districts",
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": "#3f4a5c",
+          "line-opacity": ["interpolate", ["linear"], ["zoom"], Z1 - 0.6, 0, Z1, 0.4],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 9, 1, 12, 1.2],
         },
       });
       map.addLayer({
@@ -697,39 +747,57 @@
         paint: { ...halo, "text-opacity": band(null, Z1, 1) },
       });
       map.addLayer({
-        id: "county-labels", type: "symbol", source: "county-labels",
-        minzoom: Z1 - FADE, maxzoom: Z2 + FADE,
+        id: "district-labels", type: "symbol", source: "district-labels",
+        minzoom: Z1 - FADE, maxzoom: ZK + FADE,
         layout: {
           "text-field": ["get", "GEN"],
-          "text-font": FONT,
-          "text-size": ["interpolate", ["linear"], ["zoom"], 6, 10, 9, 14],
-          "text-max-width": 7,
-          "text-padding": 3,
-          "symbol-sort-key": ["-", ["get", "KM"]],
-        },
-        paint: { ...halo, "text-opacity": band(Z1, Z2, 1) },
-      });
-      map.addLayer({
-        id: "county-plates", type: "symbol", source: "county-labels",
-        minzoom: Z1 - FADE, maxzoom: Z2 + FADE,
-        layout: {
-          visibility: "none",
-          "text-field": ["get", "PLATE"],
           "text-font": FONT_BOLD,
-          "text-size": ["interpolate", ["linear"], ["zoom"], 6, 10, 9, 15],
-          "text-letter-spacing": 0.08,
-          "icon-image": "plate",
-          "icon-text-fit": "both",
-          "icon-text-fit-padding": [2, 4, 1, 4],
-          "text-padding": 2,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 5.5, 11, 7.5, 15],
+          "text-letter-spacing": 0.03,
+          "text-max-width": 8,
           "symbol-sort-key": ["-", ["get", "KM"]],
         },
-        paint: {
-          "text-color": "#111",
-          "text-opacity": band(Z1, Z2, 1),
-          "icon-opacity": band(Z1, Z2, 1),
-        },
+        paint: { ...halo, "text-opacity": band(Z1, ZK, 1) },
       });
+      // County names and plates, twice: once for states without districts
+      // (from Z1) and once for states with districts (from ZK). Hidden
+      // labels still take up room, so they get their own min zoom.
+      for (const [suffix, filter, from] of [["", ["!", inDistrictState], Z1], ["-d", inDistrictState, ZK]]) {
+        map.addLayer({
+          id: `county-labels${suffix}`, type: "symbol", source: "county-labels", filter,
+          minzoom: from - FADE, maxzoom: Z2 + FADE,
+          layout: {
+            "text-field": ["get", "GEN"],
+            "text-font": FONT,
+            "text-size": ["interpolate", ["linear"], ["zoom"], 6, 10, 9, 14],
+            "text-max-width": 7,
+            "text-padding": 3,
+            "symbol-sort-key": ["-", ["get", "KM"]],
+          },
+          paint: { ...halo, "text-opacity": band(from, Z2, 1) },
+        });
+        map.addLayer({
+          id: `county-plates${suffix}`, type: "symbol", source: "county-labels", filter,
+          minzoom: from - FADE, maxzoom: Z2 + FADE,
+          layout: {
+            visibility: "none",
+            "text-field": ["get", "PLATE"],
+            "text-font": FONT_BOLD,
+            "text-size": ["interpolate", ["linear"], ["zoom"], 6, 10, 9, 15],
+            "text-letter-spacing": 0.08,
+            "icon-image": "plate",
+            "icon-text-fit": "both",
+            "icon-text-fit-padding": [2, 4, 1, 4],
+            "text-padding": 2,
+            "symbol-sort-key": ["-", ["get", "KM"]],
+          },
+          paint: {
+            "text-color": "#111",
+            "text-opacity": band(from, Z2, 1),
+            "icon-opacity": band(from, Z2, 1),
+          },
+        });
+      }
       map.addLayer({
         id: "muni-labels", type: "symbol", source: "muni-labels", minzoom: Z2 - FADE,
         layout: {
@@ -829,20 +897,26 @@
     // ------------------------------------------------------------------
     // Hit testing
     // ------------------------------------------------------------------
-    function activeLevel(zoom = map.getZoom()) {
-      return zoom < Z1 ? "states" : zoom < Z2 ? "counties" : "municipalities";
+    // The level the map shows. Between Z1 and ZK that depends on the state:
+    // districts where it has them, counties elsewhere.
+    function activeLevel(zoom = map.getZoom(), state = focus.state) {
+      if (zoom < Z1) return "states";
+      if (zoom < ZK) return hasDistricts(state) ? "districts" : "counties";
+      return zoom < Z2 ? "counties" : "municipalities";
     }
 
     function featureAt(point) {
-      let level = activeLevel();
-      let hit = map.queryRenderedFeatures(point, { layers: [FILL[level]] })[0];
-      if (!hit && level === "municipalities") {
-        level = "counties";
-        hit = map.queryRenderedFeatures(point, { layers: [FILL.counties] })[0];
+      const zoom = map.getZoom();
+      const order = zoom < Z1 ? ["states"]
+        : zoom < ZK ? ["districts", "counties"]
+        : zoom < Z2 ? ["counties"]
+        : ["municipalities", "counties"];
+      for (const level of order) {
+        const hit = map.queryRenderedFeatures(point, { layers: [FILL[level]] })[0];
+        const feature = hit && byId[level].get(hit.properties.RS);
+        if (feature) return { level, feature };
       }
-      if (!hit) return null;
-      const feature = byId[level].get(hit.properties.RS);
-      return feature ? { level, feature } : null;
+      return null;
     }
 
     function containsPoint(level, id, point) {
@@ -858,7 +932,7 @@
     // Focus = what the panel describes and the map spotlights
     // ------------------------------------------------------------------
     function setFocus(next) {
-      const levelOf = { state: "states", county: "counties", municipality: "municipalities" };
+      const levelOf = { state: "states", district: "districts", county: "counties", municipality: "municipalities" };
       let changed = false;
       for (const key of Object.keys(focus)) {
         const before = focus[key];
@@ -872,6 +946,8 @@
       if (!changed) return;
       map.setFilter("state-dim", ["!=", ["get", "RS"], focus.state ? focus.state.properties.RS : "--"]);
       map.setLayoutProperty("state-dim", "visibility", focus.state ? "visible" : "none");
+      map.setFilter("district-dim", ["!=", ["get", "RS"], focus.district ? focus.district.properties.RS : "--"]);
+      map.setLayoutProperty("district-dim", "visibility", focus.district ? "visible" : "none");
       map.setFilter("county-dim", ["!=", ["get", "RS"], focus.county ? focus.county.properties.RS : "--"]);
       map.setLayoutProperty("county-dim", "visibility", focus.county ? "visible" : "none");
       renderPanel();
@@ -879,19 +955,27 @@
 
     const stateOf = (f) => byId.states.get(f.properties.RS.slice(0, 2)) || null;
     const countyOf = (f) => byId.counties.get(f.properties.RS.slice(0, 5)) || null;
+    const districtOf = (f) => (f ? byId.districts.get(f.properties.RS.slice(0, 3)) || null : null);
 
     // After the user pans or zooms by hand, the focus follows the map centre.
     function syncFocusToView() {
       const zoom = map.getZoom();
       const centre = map.project(map.getCenter());
-      let { state, county, municipality } = focus;
+      let { state, district, county, municipality } = focus;
 
       if (zoom < Z1 - 0.3) {
-        state = county = municipality = null;
+        state = district = county = municipality = null;
       } else if (!state || !containsPoint("states", state.properties.RS, centre)) {
         const hit = map.queryRenderedFeatures(centre, { layers: [FILL.states] })[0];
         state = hit ? byId.states.get(hit.properties.RS) : null;
-        county = municipality = null;
+        district = county = municipality = null;
+      }
+
+      if (zoom < ZK - 0.3 || !hasDistricts(state)) {
+        district = null;
+      } else if (!district || !containsPoint("districts", district.properties.RS, centre)) {
+        const hit = map.queryRenderedFeatures(centre, { layers: [FILL.districts] })[0];
+        district = hit ? byId.districts.get(hit.properties.RS) : null;
       }
 
       if (zoom < Z2 - 0.3) {
@@ -899,12 +983,15 @@
       } else if (!county || !containsPoint("counties", county.properties.RS, centre)) {
         const hit = map.queryRenderedFeatures(centre, { layers: [FILL.counties] })[0];
         county = hit ? byId.counties.get(hit.properties.RS) : null;
-        if (county) state = stateOf(county);
+        if (county) {
+          state = stateOf(county);
+          district = districtOf(county);
+        }
         municipality = null;
       }
 
       if (municipality && !map.getBounds().contains(municipality.properties.LP)) municipality = null;
-      setFocus({ state, county, municipality });
+      setFocus({ state, district, county, municipality });
     }
 
     // ------------------------------------------------------------------
@@ -941,7 +1028,13 @@
     function frameTarget() {
       const level = activeLevel();
       if (level === "states") return {};
-      if (level === "counties" && focus.state) {
+      if (level === "districts" && focus.state) {
+        return { feature: focus.state, minZoom: Z1 + 0.25, maxZoom: ZK - 0.3 };
+      }
+      if (level === "counties" && focus.district) {
+        return { feature: focus.district, minZoom: ZK + 0.25, maxZoom: Z2 - 0.4 };
+      }
+      if (level === "counties" && focus.state && !hasDistricts(focus.state)) {
         return { feature: focus.state, minZoom: Z1 + 0.25, maxZoom: Z2 - 0.4 };
       }
       if (level === "municipalities" && focus.municipality) {
@@ -965,18 +1058,23 @@
 
     function showState(state) {
       setFocus({ state });
-      flyToFeature(state, { minZoom: Z1 + 0.25, maxZoom: Z2 - 0.4 });
+      flyToFeature(state, { minZoom: Z1 + 0.25, maxZoom: hasDistricts(state) ? ZK - 0.3 : Z2 - 0.4 });
+    }
+
+    function showDistrict(district) {
+      setFocus({ state: stateOf(district), district });
+      flyToFeature(district, { minZoom: ZK + 0.25, maxZoom: Z2 - 0.4 });
     }
 
     function showCounty(county) {
-      setFocus({ state: stateOf(county), county });
+      setFocus({ state: stateOf(county), district: districtOf(county), county });
       loadMunicipalities(county.properties.RS.slice(0, 2));
       flyToFeature(county, { minZoom: Z2 + 0.25, maxZoom: 12 });
     }
 
     function showMunicipality(municipality) {
       const county = countyOf(municipality);
-      setFocus({ state: stateOf(municipality), county, municipality });
+      setFocus({ state: stateOf(municipality), district: districtOf(county), county, municipality });
       // Zoom in only so far that the neighbours stay visible for orientation.
       const zoom = map.getZoom();
       flyToFeature(municipality, {
@@ -987,12 +1085,14 @@
 
     function goUp() {
       if (focus.municipality && focus.county) return showCounty(focus.county);
-      if (focus.county && focus.state) return showState(focus.state);
+      if (focus.county && focus.district) return showDistrict(focus.district);
+      if ((focus.county || focus.district) && focus.state) return showState(focus.state);
       goHome();
     }
 
     function show(level, feature) {
       if (level === "states") showState(feature);
+      else if (level === "districts") showDistrict(feature);
       else if (level === "counties") showCounty(feature);
       else showMunicipality(feature);
     }
@@ -1005,8 +1105,8 @@
     }
 
     function renderPanel() {
-      const { state, county, municipality } = focus;
-      // "Gemeinde in <county>, <state>" with links to go up a level.
+      const { state, district, county, municipality } = focus;
+      // "Gemeinde in <county>, <district>, <state>" with links to go up.
       const where = $("where");
       where.textContent = "";
       const text = (t) => where.append(t);
@@ -1017,8 +1117,14 @@
         where.append(button);
       };
 
-      const current = municipality || county || state;
+      const current = municipality || county || district || state;
       const meta = [];
+      // Links to the levels above, separated by commas.
+      const links = (...features) => features.filter(Boolean).forEach((f, i) => {
+        if (i) text(", ");
+        link(f === county ? countyName(f) : f.properties.GEN, () => show(
+          f === state ? "states" : f === district ? "districts" : "counties", f));
+      });
       let plates = [];
       let wikiTitle = null;
       $("hint").innerHTML = "";
@@ -1026,31 +1132,37 @@
       if (!current) {
         $("title").textContent = "Deutschland";
         text(`16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(11224)} Gemeinden`);
-        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> <kbd>Esc</kbd> geht eine Ebene hoch.</span>";
+        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> <kbd>Esc</kbd> geht eine Ebene hoch.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;
         text("Gemeinde in ");
-        if (county) link(countyName(county), () => showCounty(county));
-        if (county && state) text(", ");
-        if (state) link(state.properties.GEN, () => showState(state));
+        links(county, district, state);
         meta.push(`Fläche ca. ${fmt.format(municipality.properties.KM)} km²`);
         wikiTitle = municipality.properties.WI || null;
       } else if (current === county) {
         $("title").textContent = county.properties.GEN;
         const own = [...byId.municipalities.keys()].filter((rs) => rs.startsWith(county.properties.RS)).length;
         text(`${county.properties.BEZ} in `);
-        if (state) link(state.properties.GEN, () => showState(state));
+        links(district, state);
         meta.push(`Fläche ca. ${fmt.format(county.properties.KM)} km²${own ? ` · ${own} ${own === 1 ? "Gemeinde" : "Gemeinden"}` : ""}`);
         plates = county.properties.KFZ ? county.properties.KFZ.split(/\s+/) : [];
         wikiTitle = ["Landkreis", "Kreis"].includes(county.properties.BEZ)
           ? `${county.properties.BEZ} ${county.properties.GEN}`
           : county.properties.GEN;
+      } else if (current === district) {
+        $("title").textContent = district.properties.GEN;
+        const own = [...byId.counties.keys()].filter((rs) => rs.startsWith(district.properties.RS)).length;
+        text("Regierungsbezirk in ");
+        links(state);
+        meta.push(`${own} Kreise · Fläche ca. ${fmt.format(district.properties.KM)} km²`);
+        wikiTitle = state.properties.RS === "09" ? district.properties.GEN : `Regierungsbezirk ${district.properties.GEN}`;
       } else {
         $("title").textContent = state.properties.GEN;
         const own = [...byId.counties.keys()].filter((rs) => rs.startsWith(state.properties.RS)).length;
+        const ownDistricts = [...byId.districts.keys()].filter((rs) => rs.startsWith(state.properties.RS)).length;
         text("Bundesland in ");
         link("Deutschland", goHome);
-        meta.push(`${own} ${own === 1 ? "Kreis" : "Kreise"} · Fläche ca. ${fmt.format(state.properties.KM)} km²`);
+        meta.push(`${ownDistricts ? `${ownDistricts} Regierungsbezirke · ` : ""}${own} ${own === 1 ? "Kreis" : "Kreise"} · Fläche ca. ${fmt.format(state.properties.KM)} km²`);
         wikiTitle = state.properties.GEN;
       }
 
@@ -1079,7 +1191,7 @@
           .catch(() => null));
       }
       const summary = await wikiCache.get(title);
-      const current = focus.municipality || focus.county || focus.state;
+      const current = focus.municipality || focus.county || focus.district || focus.state;
       if (current !== forFeature || !summary || summary.type !== "standard") return;
       if (summary.thumbnail?.source) {
         box.append(Object.assign(document.createElement("img"), { src: summary.thumbnail.source, alt: "" }));
@@ -1096,6 +1208,8 @@
     function updateLevelButtons() {
       const level = activeLevel();
       document.querySelectorAll("#levels button").forEach((b) => b.classList.toggle("active", b.dataset.level === level));
+      // "Bezirke" only where there are any.
+      document.querySelector('#levels [data-level="districts"]').hidden = Boolean(focus.state) && !hasDistricts(focus.state);
       $("t-up").disabled = !focus.state && map.getZoom() < Z1;
     }
 
@@ -1128,7 +1242,8 @@
         else if (name.includes(` ${query}`) || name.includes(`-${query}`)) score = 1;
         else if (name.includes(query)) score = 2;
         else continue;
-        scored.push([score, entry[2], name.length, entry]);
+        // States first, then districts, counties, municipalities.
+        scored.push([score, [0, 2, 3, 1][entry[2]], name.length, entry]);
       }
       scored.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
       showResults(scored.slice(0, 8).map((s) => s[3]));
@@ -1137,6 +1252,7 @@
     function describe([, rs, level]) {
       const state = byId.states.get(rs.slice(0, 2));
       if (level === 0) return "Land";
+      if (level === 3) return `Regierungsbezirk · ${state?.properties.GEN || ""}`;
       if (level === 1) {
         const county = byId.counties.get(rs);
         return `${county?.properties.BEZ || "Kreis"} · ${state?.properties.GEN || ""}`;
@@ -1171,6 +1287,7 @@
       $("search").blur();
       if (level === 0) return showState(byId.states.get(rs));
       if (level === 1) return showCounty(byId.counties.get(rs));
+      if (level === 3) return showDistrict(byId.districts.get(rs));
       await loadMunicipalities(rs.slice(0, 2));
       const municipality = byId.municipalities.get(rs);
       if (municipality) showMunicipality(municipality);
@@ -1193,6 +1310,7 @@
           if (hit) {
             const p = hit.feature.properties;
             const sub = hit.level === "states" ? "Bundesland"
+              : hit.level === "districts" ? "Regierungsbezirk"
               : hit.level === "counties" ? `${p.BEZ}${p.KFZ ? ` · ${p.KFZ.split(/\s+/)[0]}` : ""}`
               : countyOf(hit.feature) ? countyName(countyOf(hit.feature)) : "Gemeinde";
             tip.innerHTML = "";
@@ -1232,9 +1350,14 @@
         button.onclick = () => {
           const level = button.dataset.level;
           if (level === "states") return goHome();
-          if (level === "counties") {
+          if (level === "districts") {
             if (focus.state) return showState(focus.state);
-            return map.easeTo({ zoom: Z1 + 0.6, duration: 800 });
+            return map.easeTo({ zoom: Z1 + 0.5, duration: 800 });
+          }
+          if (level === "counties") {
+            if (focus.district) return showDistrict(focus.district);
+            if (focus.state && !hasDistricts(focus.state)) return showState(focus.state);
+            return map.easeTo({ zoom: ZK + 0.6, duration: 800 });
           }
           if (focus.county) return showCounty(focus.county);
           map.easeTo({ zoom: Z2 + 0.6, duration: 800 });
@@ -1249,7 +1372,7 @@
         $("t-plates").setAttribute("aria-pressed", String(platesOn));
         $("t-plates").title = platesOn ? "Kreisnamen anzeigen" : "Kfz-Kennzeichen anzeigen";
         applyLabelVisibility();
-        if (platesOn && map.getZoom() < Z1) map.easeTo({ zoom: Z1 + 0.6, duration: 800 });
+        if (platesOn && map.getZoom() < ZK) map.easeTo({ zoom: ZK + 0.5, duration: 800 });
       };
     }
 
@@ -1392,8 +1515,10 @@
 
     function applyLabelVisibility() {
       const set = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-      set("county-labels", !platesOn);
-      set("county-plates", platesOn);
+      for (const suffix of ["", "-d"]) {
+        set(`county-labels${suffix}`, !platesOn);
+        set(`county-plates${suffix}`, platesOn);
+      }
     }
   </script>
 </body>
