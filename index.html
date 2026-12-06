@@ -127,25 +127,20 @@
       font-weight: 600;
       box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15);
     }
-    #crumbs {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 2px;
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-    #crumbs button {
+    /* Directly under the title: what it is and where it lies, e.g.
+       "Gemeinde in Lkr. München, Bayern". County and state are links. */
+    #where { font-size: 14px; line-height: 1.45; color: #4b5563; margin-bottom: 4px; }
+    #where button {
       border: 0;
       background: none;
-      padding: 2px 4px;
-      border-radius: 6px;
+      padding: 0 2px;
+      margin: 0 -2px;
+      border-radius: 5px;
       cursor: pointer;
       color: var(--accent);
+      font-weight: 600;
     }
-    #crumbs button:hover { background: var(--accent-soft); }
-    #crumbs .sep { opacity: 0.5; }
+    #where button:hover { background: var(--accent-soft); }
     #title { font-size: 22px; font-weight: 700; margin: 2px 0 2px; line-height: 1.2; }
     #meta { color: var(--muted); font-size: 13px; line-height: 1.5; }
     #plates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -256,7 +251,7 @@
 
     /* ---------- small screens: panel becomes a bottom sheet ---------- */
     @media (max-width: 700px) {
-      #side { top: 8px; left: 8px; right: 8px; width: auto; bottom: 8px; max-height: none; justify-content: space-between; }
+      #side { top: 8px; left: 8px; right: 8px; width: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-height: none; justify-content: space-between; }
       #panel {
         max-height: 42vh;
         display: flex;
@@ -267,6 +262,9 @@
       }
       #panel.dragging { transition: none; }
       #panel.collapsed { overflow: hidden; }
+      /* Folded down, only the name and where it lies show */
+      #panel > * { transition: opacity 0.2s; }
+      #panel.collapsed > :not(#grip, #title, #where) { opacity: 0; }
       #levels { order: 10; margin: 12px 0 0; }
       #grip {
         display: block;
@@ -285,7 +283,7 @@
         border-radius: 3px;
         background: rgba(15, 23, 42, 0.22);
       }
-      #crumbs, #title, #meta { touch-action: none; }
+      #title, #where, #meta { touch-action: none; }
       #title { font-size: 19px; }
       #wiki img { width: 64px; height: 64px; }
       #wiki p { -webkit-line-clamp: 4; }
@@ -348,8 +346,8 @@
         <button data-level="counties">Kreise</button>
         <button data-level="municipalities">Gemeinden</button>
       </div>
-      <nav id="crumbs" aria-label="Pfad"></nav>
       <h2 id="title">Deutschland</h2>
+      <div id="where"></div>
       <div id="meta"></div>
       <div id="plates"></div>
       <div id="wiki"></div>
@@ -1008,21 +1006,16 @@
 
     function renderPanel() {
       const { state, county, municipality } = focus;
-      const crumbs = $("crumbs");
-      crumbs.textContent = "";
-      const path = [["Deutschland", goHome]];
-      if (state && (county || municipality)) path.push([state.properties.GEN, () => showState(state)]);
-      else if (state) path.length = 1;
-      if (county && municipality) path.push([countyName(county), () => showCounty(county)]);
-      if (state) {
-        path.forEach(([label, action], i) => {
-          if (i) crumbs.append(Object.assign(document.createElement("span"), { className: "sep", textContent: "›" }));
-          const button = document.createElement("button");
-          button.textContent = label;
-          button.onclick = action;
-          crumbs.append(button);
-        });
-      }
+      // "Gemeinde in <county>, <state>" with links to go up a level.
+      const where = $("where");
+      where.textContent = "";
+      const text = (t) => where.append(t);
+      const link = (label, action) => {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.onclick = action;
+        where.append(button);
+      };
 
       const current = municipality || county || state;
       const meta = [];
@@ -1032,17 +1025,21 @@
 
       if (!current) {
         $("title").textContent = "Deutschland";
-        meta.push(`16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(11224)} Gemeinden`);
+        text(`16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(11224)} Gemeinden`);
         $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> <kbd>Esc</kbd> geht eine Ebene hoch.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;
-        meta.push(`Gemeinde in ${county ? countyName(county) : ""}, ${state?.properties.GEN || ""}`);
+        text("Gemeinde in ");
+        if (county) link(countyName(county), () => showCounty(county));
+        if (county && state) text(", ");
+        if (state) link(state.properties.GEN, () => showState(state));
         meta.push(`Fläche ca. ${fmt.format(municipality.properties.KM)} km²`);
         wikiTitle = municipality.properties.WI || null;
       } else if (current === county) {
         $("title").textContent = county.properties.GEN;
         const own = [...byId.municipalities.keys()].filter((rs) => rs.startsWith(county.properties.RS)).length;
-        meta.push(`${county.properties.BEZ} in ${state?.properties.GEN || ""}`);
+        text(`${county.properties.BEZ} in `);
+        if (state) link(state.properties.GEN, () => showState(state));
         meta.push(`Fläche ca. ${fmt.format(county.properties.KM)} km²${own ? ` · ${own} ${own === 1 ? "Gemeinde" : "Gemeinden"}` : ""}`);
         plates = county.properties.KFZ ? county.properties.KFZ.split(/\s+/) : [];
         wikiTitle = ["Landkreis", "Kreis"].includes(county.properties.BEZ)
@@ -1051,8 +1048,9 @@
       } else {
         $("title").textContent = state.properties.GEN;
         const own = [...byId.counties.keys()].filter((rs) => rs.startsWith(state.properties.RS)).length;
-        meta.push(`Bundesland · ${own} ${own === 1 ? "Kreis" : "Kreise"}`);
-        meta.push(`Fläche ca. ${fmt.format(state.properties.KM)} km²`);
+        text("Bundesland in ");
+        link("Deutschland", goHome);
+        meta.push(`${own} ${own === 1 ? "Kreis" : "Kreise"} · Fläche ca. ${fmt.format(state.properties.KM)} km²`);
         wikiTitle = state.properties.GEN;
       }
 
@@ -1297,7 +1295,7 @@
     // ------------------------------------------------------------------
     function sheetMaxOffset() {
       const panel = $("panel");
-      const peek = $("title").getBoundingClientRect().bottom - panel.getBoundingClientRect().top + 12;
+      const peek = $("where").getBoundingClientRect().bottom - panel.getBoundingClientRect().top + 8;
       return Math.max(0, panel.offsetHeight - peek);
     }
 
@@ -1337,7 +1335,7 @@
 
     function bindSheet() {
       const panel = $("panel");
-      const handles = "#grip, #crumbs, #title, #meta";
+      const handles = "#grip, #title, #where, #meta";
       let start = null;
 
       panel.addEventListener("pointerdown", (e) => {
