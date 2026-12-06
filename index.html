@@ -390,6 +390,12 @@
     const GERMANY_BOUNDS = [[5.87, 47.27], [15.04, 55.06]];
     const FONT = ["Noto Sans Regular"];
     const FONT_BOLD = ["Noto Sans Bold"];
+    // Zoom-dependent text size from zoom/size pairs, about a sixth larger
+    // on phones, where the labels are read at arm's length.
+    const size = (...stops) => {
+      const scale = window.matchMedia("(max-width: 700px)").matches ? 1.17 : 1;
+      return ["interpolate", ["linear"], ["zoom"], ...stops.map((v, i) => (i % 2 ? +(v * scale).toFixed(1) : v))];
+    };
     const LEVELS = ["states", "districts", "counties", "municipalities"];
     const FILL = { states: "state-fill", districts: "district-fill", counties: "county-fill", municipalities: "muni-fill" };
     // All shapes come from one vector tile file (BKG VG25, © BKG, CC BY 4.0),
@@ -758,13 +764,15 @@
 
       // Labels. Symbols collide with each other even when transparent, so
       // every label layer gets a min/max zoom in addition to its fade.
-      const halo = { "text-halo-color": "rgba(255,255,255,0.92)", "text-halo-width": 1.4, "text-color": "#273244" };
+      // Dark text on a wide, slightly soft white halo stays readable on
+      // every fill colour; phones get bigger text (see size()).
+      const halo = { "text-halo-color": "#ffffff", "text-halo-width": 1.8, "text-halo-blur": 0.4, "text-color": "#111827" };
       map.addLayer({
         id: "state-labels", type: "symbol", source: "state-labels", maxzoom: Z1 + FADE,
         layout: {
           "text-field": ["get", "GEN"],
           "text-font": FONT_BOLD,
-          "text-size": ["interpolate", ["linear"], ["zoom"], 4.5, 10, 6.5, 15],
+          "text-size": size(4.5, 10, 6.5, 15),
           "text-transform": "uppercase",
           "text-letter-spacing": 0.06,
           "text-max-width": 7,
@@ -778,7 +786,7 @@
         layout: {
           "text-field": ["get", "GEN"],
           "text-font": FONT_BOLD,
-          "text-size": ["interpolate", ["linear"], ["zoom"], 5.5, 11, 7.5, 15],
+          "text-size": size(5.5, 11, 7.5, 15),
           "text-letter-spacing": 0.03,
           "text-max-width": 8,
           "symbol-sort-key": ["-", ["get", "KM"]],
@@ -794,10 +802,10 @@
           minzoom: from - FADE, maxzoom: Z2 + FADE,
           layout: {
             "text-field": ["get", "GEN"],
-            "text-font": FONT,
-            "text-size": ["interpolate", ["linear"], ["zoom"], 6, 10, 9, 14],
+            "text-font": FONT_BOLD,
+            "text-size": size(6, 10, 9, 13.5),
             "text-max-width": 7,
-            "text-padding": 3,
+            "text-padding": 6,
             "symbol-sort-key": ["-", ["get", "KM"]],
           },
           paint: { ...halo, "text-opacity": band(from, Z2, 1) },
@@ -805,7 +813,7 @@
         map.addLayer({
           id: `county-plates${suffix}`, type: "symbol", source: "county-labels", filter,
           minzoom: from - FADE, maxzoom: Z2 + FADE,
-          layout: plateLayout(["interpolate", ["linear"], ["zoom"], 6, 10, 9, 14]),
+          layout: plateLayout(size(6, 10, 9, 14)),
           paint: {
             "text-color": "#1a1a1a",
             "text-opacity": band(from, Z2, 1),
@@ -823,24 +831,25 @@
         "text-font": FONT,
         "text-size": size,
         "text-max-width": 7,
-        "text-padding": 2,
+        "text-padding": 5,
         "symbol-sort-key": ["get", "rank"],
       });
       const placePaint = (from) => ({
-        "text-color": "#5b6472",
-        "text-halo-color": "rgba(255,255,255,0.9)",
-        "text-halo-width": 1.3,
+        "text-color": "#374151",
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 1.7,
+        "text-halo-blur": 0.4,
         "text-opacity": ["interpolate", ["linear"], ["zoom"], from, 0, from + 0.5, 1],
       });
       const bigFrom = Z2 + 1.2, smallFrom = Math.max(12.5, Z2 + 2.5);
-      for (const [id, classes, from, size] of [
-        ["places", ["village", "suburb"], bigFrom, ["interpolate", ["linear"], ["zoom"], bigFrom, 10, 14, 13, 17, 15]],
-        ["places-small", ["hamlet", "quarter", "neighbourhood"], smallFrom, ["interpolate", ["linear"], ["zoom"], smallFrom, 10, 17, 13]],
+      for (const [id, classes, from, textSize] of [
+        ["places", ["village", "suburb"], bigFrom, size(bigFrom, 10.5, 14, 13, 17, 15)],
+        ["places-small", ["hamlet", "quarter", "neighbourhood"], smallFrom, size(smallFrom, 10, 17, 13)],
       ]) {
         map.addLayer({
           id, type: "symbol", source: "openmaptiles", "source-layer": "place", minzoom: from,
           filter: place(classes),
-          layout: placeText(size),
+          layout: placeText(textSize),
           paint: placePaint(from),
         });
         PLACE_LAYERS.set(id, classes);
@@ -851,9 +860,9 @@
         layout: {
           "text-field": ["get", "GEN"],
           "text-font": FONT,
-          "text-size": ["interpolate", ["linear"], ["zoom"], 9, 10, 12, 13, 15, 16],
+          "text-size": size(9, 10.5, 12, 13.5, 15, 16),
           "text-max-width": 7,
-          "text-padding": 2,
+          "text-padding": 5,
           "symbol-sort-key": ["-", ["get", "KM"]],
         },
         paint: { ...halo, "text-opacity": ["interpolate", ["linear"], ["zoom"], Z2 - FADE, 0, Z2 + FADE, 1] },
@@ -861,7 +870,7 @@
       const muniFade = ["interpolate", ["linear"], ["zoom"], Z2 - FADE, 0, Z2 + FADE, 1];
       map.addLayer({
         id: "muni-plates", type: "symbol", source: "muni-labels", minzoom: Z2 - FADE,
-        layout: plateLayout(["interpolate", ["linear"], ["zoom"], 9, 10, 12, 12, 15, 14]),
+        layout: plateLayout(size(9, 10, 12, 12, 15, 14)),
         paint: { "text-color": "#1a1a1a", "text-opacity": muniFade, "icon-opacity": muniFade },
       });
     }
