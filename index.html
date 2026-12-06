@@ -720,7 +720,7 @@
           id: `${level}-outline`, type: "line", ...tiles(level),
           layout: { "line-join": "round" },
           paint: {
-            "line-color": ["case", ["boolean", ["feature-state", "selected"], false], "#2f4bd1", "#1e293b"],
+            "line-color": ["case", ["boolean", ["feature-state", "selected"], false], borderColor(-0.55), "#1e293b"],
             // Thinner when zoomed in close, where the simplified shapes show.
             "line-width": [
               "interpolate", ["linear"], ["zoom"],
