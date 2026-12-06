@@ -237,7 +237,7 @@
     .tools button + button { border-top: 1px solid var(--line); }
     .tools button[aria-pressed="true"] { background: #e6eaff; }
     .tools button:disabled { opacity: 0.35; cursor: default; }
-    #panel.hidden { display: none; }
+    .phone-only { display: none !important; }
 
     #loading {
       position: fixed;
@@ -291,10 +291,16 @@
       #tip { display: none; }
       .desktop-only { display: none; }
       /* Toolbar on the left, where the thumb reaches it */
-      .maplibregl-ctrl-top-right { top: 56px; right: auto; left: 0; }
+      .maplibregl-ctrl-top-right { right: auto; left: 0; }
       .maplibregl-ctrl-top-right .maplibregl-ctrl { float: left; margin: 10px 0 0 8px; }
       .tools button { width: 40px; height: 40px; line-height: 40px; font-size: 18px; }
-      #panel.hidden { display: flex; }
+      .phone-only { display: block !important; }
+      /* Search folds away until the 🔍 button is tapped */
+      #search-box { display: none; }
+      body.search-open #search-box { display: block; }
+      #panel { margin-top: auto; }
+      .maplibregl-ctrl-top-right { top: env(safe-area-inset-top, 0px); }
+      body.search-open .maplibregl-ctrl-top-right { top: calc(env(safe-area-inset-top, 0px) + 56px); }
       .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }
       #loading { bottom: auto; top: 70px; }
     }
@@ -406,7 +412,6 @@
     const focus = { state: null, county: null, municipality: null };
     let hovered = null;
     let platesOn = false;
-    let labelsOn = true;
     let sheetCollapsed = false; // bottom sheet on small screens
     let dragOffset = null;
 
@@ -435,10 +440,9 @@
       if (isSmall()) {
         const panel = document.getElementById("panel");
         const visible = panel ? panel.offsetHeight - sheetOffset() : 200;
-        return { top: 66, bottom: visible + 12, left: 10, right: 10 };
+        return { top: 20, bottom: visible + 12, left: 10, right: 10 };
       }
-      const panelShown = !document.getElementById("panel")?.classList.contains("hidden");
-      return { top: 40, bottom: 40, left: panelShown ? 380 : 70, right: 70 };
+      return { top: 40, bottom: 40, left: 380, right: 70 };
     }
 
     // ------------------------------------------------------------------
@@ -449,10 +453,9 @@
         const el = document.createElement("div");
         el.className = "maplibregl-ctrl maplibregl-ctrl-group tools";
         el.innerHTML = `
+          <button id="t-search" class="phone-only" title="Suchen" aria-expanded="false" aria-controls="search-box">🔍</button>
           <button id="t-home" title="Ganz Deutschland">🏠</button>
-          <button id="t-labels" title="Beschriftung ausblenden" aria-pressed="true">🏷️</button>
           <button id="t-plates" title="Kfz-Kennzeichen anzeigen" aria-pressed="false">🚘</button>
-          <button id="t-info" title="Info-Feld ausblenden" aria-pressed="true">ℹ️</button>
           <button id="t-up" title="Eine Ebene hoch (Esc)">⬆️</button>`;
         return el;
       }
@@ -1215,6 +1218,7 @@
       });
 
       $("t-home").onclick = goHome;
+      $("t-search").onclick = () => setSearchOpen(!document.body.classList.contains("search-open"));
       $("t-up").onclick = goUp;
       $("t-plates").onclick = () => {
         platesOn = !platesOn;
@@ -1223,31 +1227,23 @@
         applyLabelVisibility();
         if (platesOn && map.getZoom() < Z1) map.easeTo({ zoom: Z1 + 0.6, duration: 800 });
       };
-      $("t-labels").onclick = () => {
-        labelsOn = !labelsOn;
-        $("t-labels").setAttribute("aria-pressed", String(labelsOn));
-        $("t-labels").title = labelsOn ? "Beschriftung ausblenden" : "Beschriftung einblenden";
-        applyLabelVisibility();
-      };
-      $("t-info").onclick = () => {
-        if (isSmall()) return setSheetCollapsed(!sheetCollapsed);
-        $("panel").classList.toggle("hidden");
-        syncInfoButton();
-      };
-
     }
 
-    function syncInfoButton() {
-      const shown = isSmall() ? !sheetCollapsed : !$("panel").classList.contains("hidden");
-      $("t-info").setAttribute("aria-pressed", String(shown));
-      $("t-info").title = shown ? "Info-Feld ausblenden" : "Info-Feld einblenden";
+    // On phones the search field stays folded away behind the 🔍 button.
+    function setSearchOpen(open) {
+      document.body.classList.toggle("search-open", open);
+      $("t-search")?.setAttribute("aria-expanded", String(open));
+      if (open) $("search").focus();
     }
 
     function bindSearch() {
       const search = $("search");
       search.addEventListener("input", runSearch);
       search.addEventListener("focus", runSearch);
-      search.addEventListener("blur", () => setTimeout(() => showResults([]), 100));
+      search.addEventListener("blur", () => setTimeout(() => {
+        showResults([]);
+        if (!search.value.trim()) setSearchOpen(false);
+      }, 150));
       search.addEventListener("keydown", (e) => {
         if (!results.length) return;
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1258,6 +1254,12 @@
           choose(results[selected]);
         } else if (e.key === "Escape") {
           showResults([]);
+        }
+      });
+      search.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !results.length) {
+          search.value = "";
+          search.blur();
         }
       });
     }
@@ -1284,7 +1286,6 @@
       panel.style.transform = isSmall() ? `translateY(${sheetOffset()}px)` : "";
       panel.classList.toggle("collapsed", isSmall() && sheetCollapsed);
       if (sheetCollapsed) panel.scrollTop = 0;
-      if ($("t-info")) syncInfoButton();
     }
 
     function setSheetCollapsed(collapsed) {
@@ -1367,10 +1368,8 @@
 
     function applyLabelVisibility() {
       const set = (id, on) => map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
-      set("state-labels", labelsOn);
-      set("muni-labels", labelsOn);
-      set("county-labels", labelsOn && !platesOn);
-      set("county-plates", labelsOn && platesOn);
+      set("county-labels", !platesOn);
+      set("county-plates", platesOn);
     }
   </script>
 </body>
