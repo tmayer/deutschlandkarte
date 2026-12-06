@@ -467,7 +467,7 @@
       bounds: GERMANY_BOUNDS,
       fitBoundsOptions: { padding: framePadding() },
       minZoom: 3.8,
-      maxZoom: 15,
+      maxZoom: 17,
       maxBounds: [[-25, 35], [45, 66]],
       hash: true,
       attributionControl: { compact: true },
@@ -557,6 +557,20 @@
       loadMunicipalitiesInView();
       dataReady();
     });
+
+    // Base map places shown as Ortsteile, and the municipality names they
+    // must not repeat (the main village of a municipality is a place too).
+    const PLACE_NAME = ["coalesce", ["get", "name:de"], ["get", "name"]];
+    const PLACE_LAYERS = new Map();
+    const placeExclusion = () => {
+      const names = [...new Set(municipalityFeatures.map((f) => f.properties.GEN.split(",")[0]))];
+      return names.length ? [["!", ["match", PLACE_NAME, names, true, false]]] : [];
+    };
+    function updatePlaceFilter() {
+      for (const [id, classes] of PLACE_LAYERS) {
+        map.setFilter(id, ["all", ["match", ["get", "class"], classes, true, false], ...placeExclusion()]);
+      }
+    }
 
     function labelPoints(features) {
       return {
@@ -799,6 +813,39 @@
           },
         });
       }
+      // Ortsteile (villages, hamlets, city quarters) from the base map's
+      // OpenStreetMap places, below the municipality names so those win.
+      // Places named like a loaded municipality are left out, see
+      // updatePlaceFilter.
+      const place = (classes) => ["all", ["match", ["get", "class"], classes, true, false], ...placeExclusion()];
+      const placeText = (size) => ({
+        "text-field": PLACE_NAME,
+        "text-font": FONT,
+        "text-size": size,
+        "text-max-width": 7,
+        "text-padding": 2,
+        "symbol-sort-key": ["get", "rank"],
+      });
+      const placePaint = (from) => ({
+        "text-color": "#5b6472",
+        "text-halo-color": "rgba(255,255,255,0.9)",
+        "text-halo-width": 1.3,
+        "text-opacity": ["interpolate", ["linear"], ["zoom"], from, 0, from + 0.5, 1],
+      });
+      const bigFrom = Z2 + 1.2, smallFrom = Math.max(12.5, Z2 + 2.5);
+      for (const [id, classes, from, size] of [
+        ["places", ["village", "suburb"], bigFrom, ["interpolate", ["linear"], ["zoom"], bigFrom, 10, 14, 13, 17, 15]],
+        ["places-small", ["hamlet", "quarter", "neighbourhood"], smallFrom, ["interpolate", ["linear"], ["zoom"], smallFrom, 10, 17, 13]],
+      ]) {
+        map.addLayer({
+          id, type: "symbol", source: "openmaptiles", "source-layer": "place", minzoom: from,
+          filter: place(classes),
+          layout: placeText(size),
+          paint: placePaint(from),
+        });
+        PLACE_LAYERS.set(id, classes);
+      }
+
       map.addLayer({
         id: "muni-labels", type: "symbol", source: "muni-labels", minzoom: Z2 - FADE,
         layout: {
@@ -888,6 +935,7 @@
             municipalityFeatures.push(f);
           }
           map.getSource("muni-labels").setData(labelPoints(municipalityFeatures));
+          updatePlaceFilter();
           if (focus.county) renderPanel();
         })
         .catch((error) => {
