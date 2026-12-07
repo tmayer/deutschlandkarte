@@ -52,30 +52,21 @@
       width: 100%;
       border: 0;
       background: transparent;
-      padding: 12px 14px 12px 38px;
+      padding: 12px 14px 12px 42px;
       font-size: 15px;
       outline: none;
       color: var(--ink);
     }
+    /* Same sage magnifier tile as the phone's search button */
     #search-box::before {
       content: "";
       position: absolute;
-      left: 14px;
-      top: 14px;
-      width: 13px;
-      height: 13px;
-      border: 2px solid var(--muted);
-      border-radius: 50%;
-    }
-    #search-box::after {
-      content: "";
-      position: absolute;
-      left: 26px;
-      top: 29px;
-      width: 6px;
-      height: 2px;
-      background: var(--muted);
-      transform: rotate(45deg);
+      left: 11px;
+      top: 9.5px;
+      width: 22px;
+      height: 22px;
+      background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%238a9a8b'/><circle cx='10.5' cy='10.5' r='4.6' fill='none' stroke='%23fff' stroke-width='2.2'/><path d='m14 14 4.5 4.5' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/></svg>") center / contain no-repeat;
+      pointer-events: none;
     }
     #results {
       list-style: none;
@@ -341,7 +332,7 @@
         visibility: visible;
         transition: opacity 0.18s ease, transform 0.18s ease, visibility 0s;
       }
-      #search-box::before, #search-box::after { display: none; }
+      #search-box::before { display: none; }
       #search { height: 40px; padding: 0 12px; font-size: 16px; }
       body.search-open #t-search { background: #e6eaff; }
       #results li { flex-direction: column; gap: 0; padding: 7px 10px; }
