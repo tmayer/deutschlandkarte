@@ -686,6 +686,7 @@
       ["boolean", ["feature-state", "selected"], false]];
     const pick = (on, off) => ["case", active, on, off];
 
+    const DIM = { color: "#9ca3af", opacity: 0.5 };
     function addLayers() {
       // Veil outside Germany: a frame around the country from the tiles
       // (exact border), the rest of the world as a plain rectangle.
@@ -742,13 +743,16 @@
         },
       });
 
-      // Spotlight: everything outside the focused state / county is washed out.
+      // Spotlight: everything outside the focused area is greyed out. Each
+      // area gets one grey veil only (other states, other districts of the
+      // state, other counties of the district), so the grey stays even and
+      // the colours still show through.
       map.addLayer({
         id: "state-dim", type: "fill", ...tiles("states"),
         filter: ["==", ["get", "RS"], "--"],
         paint: {
-          "fill-color": "#faf9f6",
-          "fill-opacity": ["interpolate", ["linear"], ["zoom"], Z1 - 0.8, 0, Z1 + 0.2, 0.6],
+          "fill-color": DIM.color,
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"], Z1 - 0.8, 0, Z1 + 0.2, DIM.opacity],
           "fill-opacity-transition": { duration: 400 },
         },
       });
@@ -756,16 +760,16 @@
         id: "district-dim", type: "fill", ...tiles("districts"),
         filter: ["==", ["get", "RS"], "--"],
         paint: {
-          "fill-color": "#faf9f6",
-          "fill-opacity": ["interpolate", ["linear"], ["zoom"], ZK - 0.8, 0, ZK + 0.2, 0.5],
+          "fill-color": DIM.color,
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"], ZK - 0.8, 0, ZK + 0.2, DIM.opacity],
         },
       });
       map.addLayer({
         id: "county-dim", type: "fill", ...tiles("counties"),
         filter: ["==", ["get", "RS"], "--"],
         paint: {
-          "fill-color": "#faf9f6",
-          "fill-opacity": ["interpolate", ["linear"], ["zoom"], Z2 - 0.8, 0, Z2 + 0.2, 0.5],
+          "fill-color": DIM.color,
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"], Z2 - 0.8, 0, Z2 + 0.2, DIM.opacity],
         },
       });
 
@@ -1125,12 +1129,16 @@
         focus[key] = after;
       }
       if (!changed) return;
-      map.setFilter("state-dim", ["!=", ["get", "RS"], focus.state ? focus.state.properties.RS : "--"]);
-      map.setLayoutProperty("state-dim", "visibility", focus.state ? "visible" : "none");
-      map.setFilter("district-dim", ["!=", ["get", "RS"], focus.district ? focus.district.properties.RS : "--"]);
-      map.setLayoutProperty("district-dim", "visibility", focus.district ? "visible" : "none");
-      map.setFilter("county-dim", ["!=", ["get", "RS"], focus.county ? focus.county.properties.RS : "--"]);
-      map.setLayoutProperty("county-dim", "visibility", focus.county ? "visible" : "none");
+      // Grey veil over the siblings of each focused area, inside its parent.
+      const veil = (id, area, parent) => {
+        const rs = area?.properties.RS;
+        const inside = parent ? [["==", ["slice", ["get", "RS"], 0, parent.properties.RS.length], parent.properties.RS]] : [];
+        map.setFilter(id, ["all", ["!=", ["get", "RS"], rs || "--"], ...inside]);
+        map.setLayoutProperty(id, "visibility", area ? "visible" : "none");
+      };
+      veil("state-dim", focus.state, null);
+      veil("district-dim", focus.district, focus.state);
+      veil("county-dim", focus.county, focus.district || focus.state);
       applyLabelVisibility();
       renderPanel();
     }
