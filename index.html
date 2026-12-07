@@ -405,6 +405,22 @@
       const scale = window.matchMedia("(max-width: 700px)").matches ? 1.17 : 1;
       return ["interpolate", ["linear"], ["zoom"], ...stops.map((v, i) => (i % 2 ? +(v * scale).toFixed(1) : v))];
     };
+    // Same, but smaller for small areas (kreisfreie Städte), so they fit.
+    const AREA_SCALE = ["interpolate", ["linear"], ["get", "KM"], 50, 0.8, 400, 0.9, 1200, 1];
+    const areaSize = (...stops) => {
+      const plain = size(...stops);
+      return [...plain.slice(0, 3), ...plain.slice(3).map((v, i) => (i % 2 ? ["*", v, AREA_SCALE] : v))];
+    };
+    // Every name must show: a label first tries its point, then the spots
+    // around it, and only if none is free, it is drawn over the others
+    // (MapLibre places overlapping symbols in a second pass).
+    const fitEverywhere = {
+      "text-variable-anchor-offset": ["literal", ["center", [0, 0], "top", [0, 0.6], "bottom", [0, -0.6],
+        "left", [0.6, 0], "right", [-0.6, 0]]],
+      "text-allow-overlap": true,
+      "icon-allow-overlap": true,
+      "text-padding": 1,
+    };
     const LEVELS = ["states", "districts", "counties", "municipalities"];
     const FILL = { states: "state-fill", districts: "district-fill", counties: "county-fill", municipalities: "muni-fill" };
     // All shapes come from one vector tile file (BKG VG25, © BKG, CC BY 4.0),
@@ -837,7 +853,8 @@
           "text-size": size(5.5, 11, 7.5, 15),
           "text-letter-spacing": 0.03,
           "text-max-width": 8,
-          "symbol-sort-key": ["-", ["get", "KM"]],
+          ...fitEverywhere,
+          "symbol-sort-key": ["get", "KM"],
         },
         paint: { ...halo, "text-opacity": band(Z1, ZK, 1) },
       });
@@ -851,29 +868,31 @@
           layout: {
             "text-field": ["get", "GEN"],
             "text-font": FONT_BOLD,
-            "text-size": size(6, 10, 9, 13.5),
+            "text-size": areaSize(6, 10, 9, 13.5),
             "text-max-width": 7,
-            "text-padding": 6,
-            "symbol-sort-key": ["-", ["get", "KM"]],
+            ...fitEverywhere,
+            // Small areas first: they have the least room to move.
+            "symbol-sort-key": ["get", "KM"],
           },
           paint: { ...halo, "text-opacity": band(from, Z2, 1) },
         });
       }
-      // County plates from Z1 on, also where that is still district level:
-      // there only the plates of the most populous counties fit (wide
-      // padding, largest first); from ZK on, every county gets one.
-      for (const [suffix, filter, padding] of [
-        ["", ["!", inDistrictState], 3],
-        ["-d", inDistrictState, ["interpolate", ["linear"], ["zoom"], Z1, 22, ZK, 3]],
+      // County plates from Z1 on. Where Z1 is still district level, only the
+      // plates of the most populous counties (wide padding, largest first);
+      // on county level every county's plate, like the names.
+      for (const [id, filter, from, to, fit] of [
+        ["county-plates", ["!", inDistrictState], Z1, Z2, fitEverywhere],
+        ["county-plates-top", inDistrictState, Z1, ZK, { "text-padding": 22 }],
+        ["county-plates-d", inDistrictState, ZK, Z2, fitEverywhere],
       ]) {
         map.addLayer({
-          id: `county-plates${suffix}`, type: "symbol", source: "county-labels", filter,
-          minzoom: Z1 - FADE, maxzoom: Z2 + FADE,
-          layout: { ...plateLayout(), "text-padding": padding, "symbol-sort-key": ["-", ["get", "EW"]] },
+          id, type: "symbol", source: "county-labels", filter,
+          minzoom: from - FADE, maxzoom: to + FADE,
+          layout: { ...plateLayout(), ...fit, "symbol-sort-key": ["-", ["get", "EW"]] },
           paint: {
             "text-color": "#1a1a1a",
-            "text-opacity": band(Z1, Z2, 1),
-            "icon-opacity": band(Z1, Z2, 1),
+            "text-opacity": band(from, to, 1),
+            "icon-opacity": band(from, to, 1),
           },
         });
       }
@@ -1756,6 +1775,7 @@
       set("county-labels-d", !platesOn);
       set("county-plates", platesOn);
       set("county-plates-d", platesOn);
+      set("county-plates-top", platesOn);
       set("muni-labels", !platesOn);
       set("muni-plates", platesOn);
       set("muni-zones", platesOn);

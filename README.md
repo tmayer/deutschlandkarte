@@ -16,6 +16,9 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   aufgehellt, bleibt aber sichtbar. `Esc` oder ↑ geht eine Ebene hoch.
 - **Info-Feld** mit Pfad (Deutschland › Land › Kreis), Fläche, Kfz-Kennzeichen
   und Wikipedia-Kurztext.
+- **Alle Namen sichtbar:** Bezirks- und Kreisnamen weichen bei Platzmangel neben
+  ihren Punkt aus, kleine Gebiete bekommen kleinere Schrift; notfalls
+  überlappen sie, statt zu fehlen.
 - **Suche** über alle Länder, Kreise und Gemeinden (auch „Muenchen“ findet München).
 - **Kennzeichen-Modus** zeigt die Kreise als Nummernschilder, alle gleich groß.
   Auf Bezirksebene erst die einwohnerstärksten Kreise, ab Kreisebene alle.
