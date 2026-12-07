@@ -709,6 +709,21 @@
             Z2 - FADE, 0, Z2 + FADE, pick(0.65, 0.46), 12, pick(0.55, 0.3), 14, pick(0.4, 0.12)],
         },
       });
+      // With plates on: the areas of a county's codes (old codes around
+      // their towns) in darker shades of the county colour. Not lighter
+      // ones, those would look like the spotlight's washed-out areas.
+      // ZI comes from werkzeuge/kennzeichen_orte.py, see loadMunicipalities.
+      const zone = ["%", ["number", ["feature-state", "zone"], 0], 4];
+      map.addLayer({
+        id: "muni-zones", type: "fill", ...tiles("municipalities"),
+        layout: { visibility: "none" },
+        paint: {
+          "fill-color": borderColor(-0.6),
+          "fill-opacity": ["interpolate", ["linear"], ["zoom"], Z2 - FADE, 0, Z2 + FADE,
+            ["match", ["number", ["feature-state", "zone"], 0], 0, 0,
+              ["match", zone, 1, 0.22, 2, 0.36, 3, 0.12, 0.29]]],
+        },
+      });
 
       // Spotlight: everything outside the focused state / county is washed out.
       map.addLayer({
@@ -845,7 +860,7 @@
         map.addLayer({
           id: `county-plates${suffix}`, type: "symbol", source: "county-labels", filter,
           minzoom: from - FADE, maxzoom: Z2 + FADE,
-          layout: plateLayout(size(6, 10, 9, 14)),
+          layout: plateLayout(),
           paint: {
             "text-color": "#1a1a1a",
             "text-opacity": band(from, Z2, 1),
@@ -903,7 +918,7 @@
       map.addLayer({
         id: "muni-plates", type: "symbol", source: "plates-fine", minzoom: Z2 - FADE,
         layout: {
-          ...plateLayout(size(9, 10, 12, 12, 15, 14)),
+          ...plateLayout(),
           // Codes without a town of their own stack under the main code.
           "text-offset": ["match", ["get", "STACK"], 1, ["literal", [0, 1.9]], 2, ["literal", [0, 3.8]],
             3, ["literal", [0, 5.7]], ["literal", [0, 0]]],
@@ -954,12 +969,13 @@
       return ctx.getImageData(0, 0, w, h);
     }
 
-    // Shared look of the plate symbols on the map.
-    const plateLayout = (size) => ({
+    // Shared look of the plate symbols on the map: one fixed size on every
+    // level, so a plate looks the same however far one has zoomed in.
+    const plateLayout = () => ({
       visibility: "none",
       "text-field": ["get", "PLATE"],
       "text-font": FONT_BOLD,
-      "text-size": size,
+      "text-size": window.matchMedia("(max-width: 700px)").matches ? 13 : 12,
       "text-letter-spacing": 0.12,
       "icon-image": "plate",
       "icon-text-fit": "both",
@@ -980,6 +996,7 @@
           for (const f of asFeatures(items).features) {
             byId.municipalities.set(f.properties.RS, f);
             municipalityFeatures.push(f);
+            if (f.properties.ZI) setState("municipalities", f, "zone", f.properties.ZI);
           }
           map.getSource("muni-labels").setData(labelPoints(municipalityFeatures));
           updatePlaceFilter();
@@ -1276,6 +1293,11 @@
         text("Gemeinde in ");
         links(county, district, state);
         meta.push(withPeople(municipality, `Fläche ca. ${fmt.format(municipality.properties.KM)} km²`));
+        // All codes of the county are valid everywhere in it; the one of
+        // the municipality's area (roughly its former district) comes first.
+        const own = municipality.properties.KZ;
+        plates = (county?.properties.KFZ || "").split(/\s+/).filter(Boolean)
+          .sort((a, b) => (b === own) - (a === own));
         wikiTitle = municipality.properties.WI || null;
       } else if (current === county) {
         $("title").textContent = county.properties.GEN;
@@ -1728,6 +1750,7 @@
       set("county-plates-d", platesOn);
       set("muni-labels", !platesOn);
       set("muni-plates", platesOn);
+      set("muni-zones", platesOn);
     }
   </script>
 </body>

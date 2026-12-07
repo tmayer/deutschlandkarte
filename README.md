@@ -17,7 +17,9 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
 - **Info-Feld** mit Pfad (Deutschland › Land › Kreis), Fläche, Kfz-Kennzeichen
   und Wikipedia-Kurztext.
 - **Suche** über alle Länder, Kreise und Gemeinden (auch „Muenchen“ findet München).
-- **Kennzeichen-Modus** zeigt die Kreise als Nummernschilder.
+- **Kennzeichen-Modus** zeigt die Kreise als Nummernschilder, alle gleich groß.
+  Auf Gemeindeebene stehen Altkennzeichen an ihrem Ort, und die Gebiete der
+  Kennzeichen eines Kreises sind unterschiedlich dunkel getönt.
 - Die Kartenposition steht in der URL und lässt sich teilen.
 - Hintergrundkarte: [OpenFreeMap](https://openfreemap.org) (kostenlos, ohne Schlüssel).
 - Grenzen: VG25 des BKG, auch aus der Nähe passend zu den Straßen.
@@ -61,7 +63,9 @@ python3 werkzeuge/einwohner.py [Pfad/zu/AuszugGV3QAktuell.xlsx]
 
 Dann die Kennzeichen-Orte neu setzen. Das Skript liest die Herkunftsorte
 der Altkennzeichen aus der Wikipedia-„Liste der Kfz-Kennzeichen in
-Deutschland“ (HMÜ → Hann. Münden):
+Deutschland“ (HMÜ → Hann. Münden). Jede Gemeinde bekommt außerdem das
+Kennzeichen des nächstgelegenen Kennzeichen-Orts ihres Kreises (`KZ`, `ZI`
+in `daten/gemeinden/`). Das nähert die früheren Kreise nur grob an:
 
 ```bash
 python3 werkzeuge/kennzeichen_orte.py
