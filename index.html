@@ -244,7 +244,10 @@
       box-shadow: 0 1px 2px rgba(31, 41, 55, 0.06), 0 6px 18px rgba(31, 41, 55, 0.12) !important;
     }
     .tools button + button { border-top: 1px solid var(--line); }
-    .tools button[aria-pressed="true"] { background: #e6eaff; }
+    .tools button { display: grid; place-items: center; }
+    .tools button svg { width: 21px; height: 21px; }
+    .tools button:hover:not(:disabled) { background: #f3f4f6; }
+    .tools button[aria-pressed="true"] { background: #dbe4ff; }
     .tools button:disabled { opacity: 0.35; cursor: default; }
     .phone-only { display: none !important; }
 
@@ -309,9 +312,10 @@
       /* Toolbar on the left, where the thumb reaches it */
       .maplibregl-ctrl-top-right { right: auto; left: 0; }
       .maplibregl-ctrl-top-right .maplibregl-ctrl { float: left; margin: 10px 0 0 8px; }
-      .tools button { width: 40px; height: 40px; line-height: 40px; font-size: 18px; }
+      .tools button { width: 40px; height: 40px; }
+      .tools button svg { width: 26px; height: 26px; }
       .phone-only { display: block !important; }
-      /* Search opens as its own floating card next to the 🔍 button */
+      /* Search opens as its own floating card next to the search button */
       #search-box {
         position: fixed;
         top: calc(env(safe-area-inset-top, 0px) + 10px);
@@ -531,15 +535,34 @@
     // ------------------------------------------------------------------
     // Toolbar (top right on desktop, top left on phones)
     // ------------------------------------------------------------------
+    // Tile icons: white symbols on muted tiles (sage, clay, grey blue,
+    // grey), the plates button as the oval "D" country sticker.
+    const tile = (colour, body) =>
+      `<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="${colour}"/>${body}</svg>`;
+    const ICONS = {
+      search: tile("#8a9a8b", `
+        <circle cx="10.5" cy="10.5" r="4.6" fill="none" stroke="#fff" stroke-width="2.2"/>
+        <path d="m14 14 4.5 4.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`),
+      home: tile("#b98572", `
+        <path d="M5.5 11.5 12 6l6.5 5.5V18a.8.8 0 0 1-.8.8H14v-4.3h-4v4.3H6.3a.8.8 0 0 1-.8-.8z" fill="#fff"/>`),
+      plate: tile("#7f8fa6", `
+        <ellipse cx="12" cy="12" rx="8.2" ry="5.8" fill="#fff" stroke="#1f2937" stroke-width="1.4"/>
+        <text x="12" y="15.2" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif"
+          font-weight="800" font-size="9" fill="#1f2937">D</text>`),
+      up: tile("#8b8f96", `
+        <path d="M12 17.5V7M7.6 11 12 6.6l4.4 4.4" fill="none" stroke="#fff" stroke-width="2.4"
+          stroke-linecap="round" stroke-linejoin="round"/>`),
+    };
+
     class Tools {
       onAdd() {
         const el = document.createElement("div");
         el.className = "maplibregl-ctrl maplibregl-ctrl-group tools";
         el.innerHTML = `
-          <button id="t-search" class="phone-only" title="Suchen" aria-expanded="false" aria-controls="search-box">🔍</button>
-          <button id="t-home" title="Ganz Deutschland">🏠</button>
-          <button id="t-plates" title="Kfz-Kennzeichen anzeigen" aria-pressed="false">🚘</button>
-          <button id="t-up" title="Eine Ebene hoch (Esc)">⬆️</button>`;
+          <button id="t-search" class="phone-only" title="Suchen" aria-label="Suchen" aria-expanded="false" aria-controls="search-box">${ICONS.search}</button>
+          <button id="t-home" title="Ganz Deutschland" aria-label="Ganz Deutschland">${ICONS.home}</button>
+          <button id="t-plates" title="Kfz-Kennzeichen anzeigen" aria-label="Kfz-Kennzeichen" aria-pressed="false">${ICONS.plate}</button>
+          <button id="t-up" title="Eine Ebene hoch (Esc)" aria-label="Eine Ebene hoch">${ICONS.up}</button>`;
         return el;
       }
       onRemove() {}
@@ -1625,7 +1648,7 @@
       };
     }
 
-    // On phones the search field stays folded away behind the 🔍 button.
+    // On phones the search field stays folded away behind the search button.
     function setSearchOpen(open) {
       document.body.classList.toggle("search-open", open);
       $("t-search")?.setAttribute("aria-expanded", String(open));
