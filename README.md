@@ -48,7 +48,18 @@ brew install gdal tippecanoe
 cd werkzeuge && npm install && node vg25_bauen.mjs [Pfad/zu/DE_VG25.gpkg]
 ```
 
-Danach die Kennzeichen-Orte neu setzen. Das Skript liest die Herkunftsorte
+Danach die Einwohnerzahlen eintragen. Sie kommen aus dem Gemeindeverzeichnis
+des Statistischen Bundesamts (GV-ISys, „Gemeinden in Deutschland nach Fläche,
+Bevölkerung und Postleitzahl“, Datenlizenz Deutschland 2.0, aktuell
+Bevölkerung am 31.12.2025):
+
+```bash
+# https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/Administrativ/Archiv/GVAuszugQ/AuszugGV3QAktuell.xlsx
+#   z. B. nach ~/Documents/deutschlandkarte_rohdaten/destatis/
+python3 werkzeuge/einwohner.py [Pfad/zu/AuszugGV3QAktuell.xlsx]
+```
+
+Dann die Kennzeichen-Orte neu setzen. Das Skript liest die Herkunftsorte
 der Altkennzeichen aus der Wikipedia-„Liste der Kfz-Kennzeichen in
 Deutschland“ (HMÜ → Hann. Münden):
 

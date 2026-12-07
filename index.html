@@ -477,6 +477,11 @@
     const SHEET_QUERY = "(max-width: 700px), (max-width: 1100px) and (orientation: portrait)";
     const isSmall = () => window.matchMedia(SHEET_QUERY).matches;
     const fmt = new Intl.NumberFormat("de-DE");
+    const fmtMillions = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
+    // Population (Destatis, see werkzeuge/einwohner.py): exact below a
+    // million, "3,0 Mio." above.
+    const people = (n) => (n >= 1e6 ? `${fmtMillions.format(n / 1e6)} Mio.` : fmt.format(n)) + " Einwohner";
+    const withPeople = (f, rest) => (f.properties.EW ? `${people(f.properties.EW)} · ${rest}` : rest);
 
     const startedWithoutHash = !location.hash;
     const map = new maplibregl.Map({
@@ -614,7 +619,7 @@
         type: "vector",
         url: `pmtiles://${new URL(`daten/karte.pmtiles?v=${VERSION}`, location.href)}`,
         promoteId: "RS",
-        attribution: '<a href="https://gdz.bkg.bund.de">© BKG</a> (CC BY 4.0)',
+        attribution: '<a href="https://gdz.bkg.bund.de">© BKG</a> (CC BY 4.0) · Einwohner: <a href="https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/_inhalt.html">© Destatis</a> (dl-de/by-2-0)',
       });
       const [w, s, e, n] = MASK_BOX;
       map.addSource("mask-outer", {
@@ -1263,20 +1268,21 @@
 
       if (!current) {
         $("title").textContent = "Deutschland";
-        text(`16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(municipalityCount)} Gemeinden`);
+        const total = [...byId.states.values()].reduce((sum, f) => sum + (f.properties.EW || 0), 0);
+        text(`${people(total)} · 16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(municipalityCount)} Gemeinden`);
         $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> <kbd>Esc</kbd> geht eine Ebene hoch.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;
         text("Gemeinde in ");
         links(county, district, state);
-        meta.push(`Fläche ca. ${fmt.format(municipality.properties.KM)} km²`);
+        meta.push(withPeople(municipality, `Fläche ca. ${fmt.format(municipality.properties.KM)} km²`));
         wikiTitle = municipality.properties.WI || null;
       } else if (current === county) {
         $("title").textContent = county.properties.GEN;
         const own = [...byId.municipalities.keys()].filter((rs) => rs.startsWith(county.properties.RS)).length;
         text(`${county.properties.BEZ} in `);
         links(district, state);
-        meta.push(`Fläche ca. ${fmt.format(county.properties.KM)} km²${own ? ` · ${own} ${own === 1 ? "Gemeinde" : "Gemeinden"}` : ""}`);
+        meta.push(withPeople(county, `Fläche ca. ${fmt.format(county.properties.KM)} km²${own ? ` · ${own} ${own === 1 ? "Gemeinde" : "Gemeinden"}` : ""}`));
         plates = county.properties.KFZ ? county.properties.KFZ.split(/\s+/) : [];
         wikiTitle = ["Landkreis", "Kreis"].includes(county.properties.BEZ)
           ? `${county.properties.BEZ} ${county.properties.GEN}`
@@ -1286,7 +1292,7 @@
         const own = [...byId.counties.keys()].filter((rs) => rs.startsWith(district.properties.RS)).length;
         text("Regierungsbezirk in ");
         links(state);
-        meta.push(`${own} Kreise · Fläche ca. ${fmt.format(district.properties.KM)} km²`);
+        meta.push(withPeople(district, `${own} Kreise · Fläche ca. ${fmt.format(district.properties.KM)} km²`));
         wikiTitle = state.properties.RS === "09" ? district.properties.GEN : `Regierungsbezirk ${district.properties.GEN}`;
       } else {
         $("title").textContent = state.properties.GEN;
@@ -1294,7 +1300,7 @@
         const ownDistricts = [...byId.districts.keys()].filter((rs) => rs.startsWith(state.properties.RS)).length;
         text("Bundesland in ");
         link("Deutschland", goHome);
-        meta.push(`${ownDistricts ? `${ownDistricts} Regierungsbezirke · ` : ""}${own} ${own === 1 ? "Kreis" : "Kreise"} · Fläche ca. ${fmt.format(state.properties.KM)} km²`);
+        meta.push(withPeople(state, `${ownDistricts ? `${ownDistricts} Regierungsbezirke · ` : ""}${own} ${own === 1 ? "Kreis" : "Kreise"} · Fläche ca. ${fmt.format(state.properties.KM)} km²`));
         wikiTitle = state.properties.GEN;
       }
 
