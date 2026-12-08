@@ -188,6 +188,7 @@
     }
     #wiki a { display: inline-block; margin-top: 6px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13px; }
     #grip { display: none; }
+    #panel.folded > :is(#meta, #plates, #wiki, #hint) { display: none; }
     #hint { margin-top: 12px; font-size: 13px; color: var(--muted); line-height: 1.5; }
     #hint:empty { display: none; }
     kbd {
@@ -480,7 +481,7 @@
     const focus = { state: null, district: null, county: null, municipality: null };
     let hovered = null;
     let platesOn = false;
-    let sheetCollapsed = false; // bottom sheet on small screens
+    let sheetCollapsed = false; // bottom sheet on small screens, folded card otherwise
     let dragOffset = null;
 
     const $ = (id) => document.getElementById(id);
@@ -1357,7 +1358,7 @@
         $("title").textContent = "Deutschland";
         const total = [...byId.states.values()].reduce((sum, f) => sum + (f.properties.EW || 0), 0);
         text(`${people(total)} · 16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(municipalityCount)} Gemeinden`);
-        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen.</span>";
+        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>I</kbd> Info auf/zu.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;
         text("Gemeinde in ");
@@ -1629,8 +1630,9 @@
       });
 
       // Shortcuts on the map (not while typing): Esc or arrow up one level
-      // up, F search, H all of Germany, D plates on and off. Captured before
-      // the map, which would pan with the arrow key.
+      // up, F search, H all of Germany, D plates on and off, I info panel
+      // open and closed. Captured before the map, which would pan with the
+      // arrow key.
       window.addEventListener("keydown", (e) => {
         const typing = e.target.closest?.("input, textarea, select, [contenteditable]");
         if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1640,6 +1642,7 @@
           f: () => setSearchOpen(true),
           h: goHome,
           d: () => $("t-plates").click(),
+          i: () => setSheetCollapsed(!sheetCollapsed),
         }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
         if (!act) return;
         e.preventDefault();
@@ -1730,6 +1733,8 @@
       const panel = $("panel");
       panel.style.transform = isSmall() ? `translateY(${sheetOffset()}px)` : "";
       panel.classList.toggle("collapsed", isSmall() && sheetCollapsed);
+      // On larger screens the side card folds to its name instead (key I).
+      panel.classList.toggle("folded", !isSmall() && sheetCollapsed);
       if (sheetCollapsed) panel.scrollTop = 0;
     }
 
