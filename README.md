@@ -17,7 +17,9 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   erscheinen nur dessen Gemeinden; die Nachbarkreise bleiben einfache Flächen.
 - **Tastenkürzel (Desktop):** `↑` oder `Esc` eine Ebene hoch, `F` Suche,
   `H` ganz Deutschland, `D` Kennzeichen an/aus,
-  `I` Info-Feld auf/zu.
+  `I` Info-Feld auf/zu. `Leertaste` setzt hinter jeden Namen im Bild eine Zahl;
+  die Zahl tippen springt dorthin wie ein Klick (ab 10 zweistellig, die zweite
+  Ziffer innerhalb einer Sekunde). Nochmal `Leertaste` oder `Esc` blendet sie aus.
 - **Info-Feld** mit Pfad (Deutschland › Land › Kreis), Fläche, Kfz-Kennzeichen
   und Wikipedia-Kurztext.
 - **Alle Namen sichtbar:** Landes-, Bezirks- und Kreisnamen weichen bei Platzmangel neben

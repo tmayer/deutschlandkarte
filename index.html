@@ -243,6 +243,19 @@
     .tools button:disabled { opacity: 0.35; cursor: default; }
     .phone-only { display: none !important; }
 
+    #numbers {
+      position: fixed;
+      left: 50%;
+      top: 16px;
+      transform: translateX(-50%);
+      padding: 8px 14px;
+      font-size: 13px;
+      z-index: 3;
+      display: none;
+    }
+    #numbers.on { display: block; }
+    #numbers b { color: #c2410c; font-size: 15px; }
+
     #loading {
       position: fixed;
       left: 50%;
@@ -373,6 +386,7 @@
 
   <div id="tip"></div>
   <div id="loading" class="card">Gemeinden werden geladen …</div>
+  <div id="numbers" class="card" role="status"></div>
 
   <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@4/dist/pmtiles.js"></script>
@@ -408,6 +422,12 @@
       const plain = size(...stops);
       return [...plain.slice(0, 3), ...plain.slice(3).map((v, i) => (i % 2 ? ["*", v, AREA_SCALE] : v))];
     };
+    // A name, with its jump number behind it while the numbers are on
+    // (space key, see startNumbers).
+    const NAME_FIELD = ["case", ["has", "NUM"],
+      ["format", ["get", "GEN"], {}, ["concat", "  ", ["to-string", ["get", "NUM"]]], { "text-color": "#c2410c" }],
+      ["get", "GEN"]];
+
     // Every name must show: a label first tries its point, then the spots
     // around it, and only if none is free, it is drawn over the others
     // (MapLibre places overlapping symbols in a second pass).
@@ -481,6 +501,8 @@
     const focus = { state: null, district: null, county: null, municipality: null };
     let hovered = null;
     let platesOn = false;
+    let numbers = null; // jump numbers while on, see startNumbers
+    const LABEL_DATA = {}; // label points without numbers, by source
     let sheetCollapsed = false; // bottom sheet on small screens, folded card otherwise
     let dragOffset = null;
 
@@ -669,10 +691,11 @@
           },
         },
       });
-      map.addSource("state-labels", { type: "geojson", data: labelPoints(states.features) });
-      map.addSource("district-labels", { type: "geojson", data: labelPoints(districts.features) });
-      map.addSource("county-labels", { type: "geojson", data: labelPoints(counties.features) });
-      map.addSource("muni-labels", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      for (const [id, features] of [["state-labels", states.features], ["district-labels", districts.features],
+        ["county-labels", counties.features], ["muni-labels", []]]) {
+        LABEL_DATA[id] = labelPoints(features);
+        map.addSource(id, { type: "geojson", data: LABEL_DATA[id] });
+      }
       // Closer in, each code once, roughly where it applies: the main code at
       // the county, old codes at their towns (werkzeuge/kennzeichen_orte.py).
       map.addSource("plates-fine", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -859,7 +882,7 @@
       map.addLayer({
         id: "state-labels", type: "symbol", source: "state-labels", maxzoom: Z1 + FADE,
         layout: {
-          "text-field": ["get", "GEN"],
+          "text-field": NAME_FIELD,
           "text-font": FONT_BOLD,
           "text-size": size(4.5, 10, 6.5, 15),
           "text-transform": "uppercase",
@@ -874,7 +897,7 @@
         id: "district-labels", type: "symbol", source: "district-labels",
         minzoom: Z1 - FADE, maxzoom: ZK + FADE,
         layout: {
-          "text-field": ["get", "GEN"],
+          "text-field": NAME_FIELD,
           "text-font": FONT_BOLD,
           "text-size": size(5.5, 11, 7.5, 15),
           "text-letter-spacing": 0.03,
@@ -892,7 +915,7 @@
           id: `county-labels${suffix}`, type: "symbol", source: "county-labels", filter,
           minzoom: from - FADE, maxzoom: Z2 + FADE,
           layout: {
-            "text-field": ["get", "GEN"],
+            "text-field": NAME_FIELD,
             "text-font": FONT_BOLD,
             "text-size": areaSize(6, 10, 9, 13.5),
             "text-max-width": 7,
@@ -967,7 +990,7 @@
       map.addLayer({
         id: "muni-labels", type: "symbol", source: "muni-labels", minzoom: Z2 - FADE,
         layout: {
-          "text-field": ["get", "GEN"],
+          "text-field": NAME_FIELD,
           "text-font": FONT_BOLD,
           "text-size": size(9, 11.5, 12, 14, 15, 16),
           "text-max-width": 7,
@@ -1060,7 +1083,7 @@
             municipalityFeatures.push(f);
             if (f.properties.ZI) setState("municipalities", f, "zone", f.properties.ZI);
           }
-          map.getSource("muni-labels").setData(labelPoints(municipalityFeatures));
+          setLabelData("muni-labels", labelPoints(municipalityFeatures));
           updatePlaceFilter();
           if (focus.county) renderPanel();
         })
@@ -1366,7 +1389,7 @@
         $("title").textContent = "Deutschland";
         const total = [...byId.states.values()].reduce((sum, f) => sum + (f.properties.EW || 0), 0);
         text(`${people(total)} · 16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(municipalityCount)} Gemeinden`);
-        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>I</kbd> Info auf/zu.</span>";
+        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>I</kbd> Info auf/zu, <kbd>Leertaste</kbd> Zahlen zum Anspringen.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;
         text("Gemeinde in ");
@@ -1635,16 +1658,24 @@
         loadMunicipalitiesInView();
         if (!e.byApp) syncFocusToView();
         updateLevelButtons();
+        if (numbers) startNumbers();
       });
 
       // Shortcuts on the map (not while typing): Esc or arrow up one level
       // up, F search, H all of Germany, D plates on and off, I info panel
-      // open and closed. Captured before the map, which would pan with the
-      // arrow key.
+      // open and closed, space numbers on and off (then a number jumps to
+      // its area). Captured before the map, which would pan with the arrow
+      // key.
       window.addEventListener("keydown", (e) => {
         const typing = e.target.closest?.("input, textarea, select, [contenteditable]");
         if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (numbers && (/^[0-9]$/.test(e.key) || e.key === "Escape")) {
+          e.preventDefault();
+          e.stopPropagation();
+          return e.key === "Escape" ? stopNumbers() : typeNumber(e.key);
+        }
         const act = {
+          " ": () => (numbers ? stopNumbers() : startNumbers()),
           Escape: goUp,
           ArrowUp: goUp,
           f: () => setSearchOpen(true),
@@ -1821,6 +1852,118 @@
     }
     bindSheet();
 
+    // ------------------------------------------------------------------
+    // Jump numbers (space key): every name of the level in view gets a
+    // number; typing it does what a click on the area would. Up to 9 areas
+    // one digit, otherwise two: after a first digit that could go on, the
+    // second is awaited for a second.
+    // ------------------------------------------------------------------
+    function setLabelData(id, data) {
+      LABEL_DATA[id] = data;
+      map.getSource(id).setData(numbers?.source === id ? numbered(id) : data);
+    }
+
+    function numbered(id) {
+      const num = numbers.numOf;
+      return {
+        type: "FeatureCollection",
+        features: LABEL_DATA[id].features.map((f) => num.has(f.properties.RS)
+          ? { ...f, properties: { ...f.properties, NUM: num.get(f.properties.RS) } } : f),
+      };
+    }
+
+    const NUMBER_LEVELS = {
+      states: { source: "state-labels", layers: ["state-labels"] },
+      districts: { source: "district-labels", layers: ["district-labels"] },
+      counties: { source: "county-labels", layers: ["county-labels", "county-labels-d"] },
+      municipalities: { source: "muni-labels", layers: ["muni-labels"] },
+    };
+
+    async function startNumbers() {
+      const previous = numbers;
+      if (previous) {
+        clearTimeout(previous.timer);
+        map.getSource(previous.source).setData(LABEL_DATA[previous.source]);
+      }
+      const level = activeLevel();
+      const { source, layers } = NUMBER_LEVELS[level];
+      const current = numbers = { level, source, numOf: new Map(), byNum: new Map(), typed: "", timer: null };
+      // Names instead of plates; they must be drawn before they can be found.
+      applyLabelVisibility();
+      if (platesOn && !previous) await map.once("idle");
+      if (numbers !== current) return;
+
+      // The names in the free part of the screen (not under the panel),
+      // the 99 nearest the centre at most, numbered row by row.
+      const pad = framePadding();
+      const canvas = map.getCanvas();
+      const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+      const centre = [(pad.left + w - pad.right) / 2, (pad.top + h - pad.bottom) / 2];
+      const seen = new Set();
+      const areas = [];
+      for (const f of map.queryRenderedFeatures({ layers: layers.filter((id) => map.getLayoutProperty(id, "visibility") !== "none") })) {
+        const area = byId[level].get(f.properties.RS);
+        if (!area || seen.has(f.properties.RS)) continue;
+        const p = map.project(area.properties.LP);
+        if (p.x < pad.left || p.x > w - pad.right || p.y < pad.top || p.y > h - pad.bottom) continue;
+        seen.add(f.properties.RS);
+        areas.push({ area, p, d: Math.hypot(p.x - centre[0], p.y - centre[1]) });
+      }
+      areas.sort((a, b) => a.d - b.d);
+      const shown = areas.slice(0, 99);
+      shown.sort((a, b) => Math.round(a.p.y / 50) - Math.round(b.p.y / 50) || a.p.x - b.p.x);
+      shown.forEach(({ area }, i) => {
+        numbers.numOf.set(area.properties.RS, i + 1);
+        numbers.byNum.set(i + 1, area);
+      });
+      map.getSource(source).setData(numbered(source));
+      showNumberBar();
+    }
+
+    function stopNumbers() {
+      if (!numbers) return;
+      clearTimeout(numbers.timer);
+      map.getSource(numbers.source).setData(LABEL_DATA[numbers.source]);
+      numbers = null;
+      $("numbers").classList.remove("on");
+      applyLabelVisibility();
+    }
+
+    function typeNumber(digit) {
+      clearTimeout(numbers.timer);
+      const typed = numbers.typed + digit;
+      if (typed === "0") return;
+      const count = numbers.byNum.size;
+      const choose = () => {
+        const area = numbers.byNum.get(Number(typed));
+        if (!area) {
+          numbers.typed = "";
+          return showNumberBar(`Keine ${typed}`);
+        }
+        const { level } = numbers;
+        stopNumbers();
+        show(level, area);
+      };
+      // Could a further digit still make a valid number?
+      if (Number(typed) * 10 <= count && typed.length < 2) {
+        numbers.typed = typed;
+        showNumberBar();
+        numbers.timer = setTimeout(choose, 1000);
+      } else {
+        choose();
+      }
+    }
+
+    function showNumberBar(note) {
+      const bar = $("numbers");
+      const count = numbers.byNum.size;
+      bar.innerHTML = note ? note
+        : numbers.typed ? `<b>${numbers.typed}</b>…`
+        : count ? `Zahl tippen (1–${count}) · <kbd>Leertaste</kbd> beendet`
+        : "Keine Namen im Bild · <kbd>Leertaste</kbd> beendet";
+      bar.classList.add("on");
+    }
+
     function setPlates(on) {
       platesOn = on;
       $("t-plates").setAttribute("aria-pressed", String(on));
@@ -1839,19 +1982,21 @@
         shownLayers.set(id, on);
         map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
       };
-      set("state-labels", !platesOn);
-      set("district-labels", !platesOn);
+      // While the numbers are on, the names (which carry them) show instead.
+      const plates = platesOn && !numbers;
+      set("state-labels", !plates);
+      set("district-labels", !plates);
       const counties = activeLevel() !== "districts";
-      set("county-labels", !platesOn && counties);
-      set("county-labels-d", !platesOn);
-      set("county-plates", platesOn && counties);
-      set("county-plates-few", platesOn && !counties);
-      set("county-plates-d", platesOn);
-      set("county-plates-top", platesOn);
-      set("county-plates-all", platesOn);
-      set("muni-labels", !platesOn);
-      set("muni-plates", platesOn);
-      set("muni-zones", platesOn);
+      set("county-labels", !plates && counties);
+      set("county-labels-d", !plates);
+      set("county-plates", plates && counties);
+      set("county-plates-few", plates && !counties);
+      set("county-plates-d", plates);
+      set("county-plates-top", plates);
+      set("county-plates-all", plates);
+      set("muni-labels", !plates);
+      set("muni-plates", plates);
+      set("muni-zones", plates);
     }
   </script>
 </body>
