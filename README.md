@@ -25,7 +25,8 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   überlappen sie, statt zu fehlen.
 - **Suche** über alle Länder, Kreise und Gemeinden (auch „Muenchen“ findet München).
 - **Kennzeichen-Modus** zeigt die Kreise als Nummernschilder, alle gleich groß.
-  Auf Bezirksebene erst die einwohnerstärksten Kreise, ab Kreisebene alle.
+  Auf Deutschland-, Landes- und Bezirksebene erst die einwohnerstärksten Kreise
+  (statt der Ländernamen), ab Kreisebene alle.
   Auf Gemeindeebene stehen Altkennzeichen an ihrem Ort, und die Gebiete der
   Kennzeichen eines Kreises sind unterschiedlich dunkel getönt.
 - Die Kartenposition steht in der URL und lässt sich teilen.
