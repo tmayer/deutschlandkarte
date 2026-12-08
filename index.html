@@ -914,6 +914,9 @@
         ["county-plates-d", inDistrictState, ZK, Z2, fitEverywhere],
         ["county-plates", ["!", inDistrictState], Z1, Z2, fitEverywhere],
         ["county-plates-top", inDistrictState, Z1, ZK, { "text-padding": 22 }],
+        // States without districts next to a district view: the same
+        // selection of the largest counties, see applyLabelVisibility.
+        ["county-plates-few", ["!", inDistrictState], Z1, Z2, { "text-padding": 22 }],
         ["county-plates-all", ["has", "RS"], null, Z1, { "text-padding": 16 }],
       ]) {
         map.addLayer({
@@ -1827,8 +1830,8 @@
 
     // In plate mode the plates replace the names on every level. While the
     // view is on district level (a state with districts in focus), the
-    // neighbouring states without districts show no county names or plates
-    // either: only the level in focus is labelled.
+    // neighbouring states without districts show no county names and only
+    // the plates of their largest counties, as dense as the district view.
     const shownLayers = new Map();
     function applyLabelVisibility() {
       const set = (id, on) => {
@@ -1842,6 +1845,7 @@
       set("county-labels", !platesOn && counties);
       set("county-labels-d", !platesOn);
       set("county-plates", platesOn && counties);
+      set("county-plates-few", platesOn && !counties);
       set("county-plates-d", platesOn);
       set("county-plates-top", platesOn);
       set("county-plates-all", platesOn);
