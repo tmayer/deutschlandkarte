@@ -13,10 +13,13 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   Regierungsbezirke gibt es nur in Bayern, Baden-Württemberg, Hessen und
   Nordrhein-Westfalen.
 - **Reinfliegen:** Ein Klick fliegt sanft auf die Fläche, die Umgebung wird
-  ausgegraut, bleibt aber in ihren Farben erkennbar. `Esc` oder ↑ geht eine Ebene hoch.
+  ausgegraut, bleibt aber in ihren Farben erkennbar. Ist ein Kreis gewählt,
+  erscheinen nur dessen Gemeinden; die Nachbarkreise bleiben einfache Flächen.
+- **Tastenkürzel (Desktop):** `↑` oder `Esc` eine Ebene hoch, `F` Suche,
+  `H` ganz Deutschland, `D` Kennzeichen an/aus.
 - **Info-Feld** mit Pfad (Deutschland › Land › Kreis), Fläche, Kfz-Kennzeichen
   und Wikipedia-Kurztext.
-- **Alle Namen sichtbar:** Bezirks- und Kreisnamen weichen bei Platzmangel neben
+- **Alle Namen sichtbar:** Landes-, Bezirks- und Kreisnamen weichen bei Platzmangel neben
   ihren Punkt aus, kleine Gebiete bekommen kleinere Schrift; notfalls
   überlappen sie, statt zu fehlen.
 - **Suche** über alle Länder, Kreise und Gemeinden (auch „Muenchen“ findet München).

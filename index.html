@@ -551,10 +551,10 @@
         const el = document.createElement("div");
         el.className = "maplibregl-ctrl maplibregl-ctrl-group tools";
         el.innerHTML = `
-          <button id="t-search" class="phone-only" title="Suchen" aria-label="Suchen" aria-expanded="false" aria-controls="search-box">${ICONS.search}</button>
-          <button id="t-home" title="Ganz Deutschland" aria-label="Ganz Deutschland">${ICONS.home}</button>
-          <button id="t-plates" title="Kfz-Kennzeichen anzeigen" aria-label="Kfz-Kennzeichen" aria-pressed="false">${ICONS.plate}</button>
-          <button id="t-up" title="Eine Ebene hoch (Esc)" aria-label="Eine Ebene hoch">${ICONS.up}</button>`;
+          <button id="t-search" class="phone-only" title="Suchen (F)" aria-label="Suchen" aria-expanded="false" aria-controls="search-box">${ICONS.search}</button>
+          <button id="t-home" title="Ganz Deutschland (H)" aria-label="Ganz Deutschland">${ICONS.home}</button>
+          <button id="t-plates" title="Kfz-Kennzeichen anzeigen (D)" aria-label="Kfz-Kennzeichen" aria-pressed="false">${ICONS.plate}</button>
+          <button id="t-up" title="Eine Ebene hoch (↑ oder Esc)" aria-label="Eine Ebene hoch">${ICONS.up}</button>`;
         return el;
       }
       onRemove() {}
@@ -702,6 +702,7 @@
     const pick = (on, off) => ["case", active, on, off];
 
     const DIM = { color: "#9ca3af", opacity: 0.5 };
+    let countyBeyond = null;
     function addLayers() {
       // Veil outside Germany: a frame around the country from the tiles
       // (exact border), the rest of the world as a plain rectangle.
@@ -720,6 +721,10 @@
       });
       // Counties start at Z1, or at ZK where districts come first.
       const countyOpacity = pick(0.72, 0.5);
+      // On municipality level the municipalities of the focused county
+      // replace its fill; the counties around it keep theirs (see
+      // scopeToCounty).
+      countyBeyond = (rs) => rs ? ["case", ["==", ["get", "RS"], rs], 0, countyOpacity] : 0;
       const laterInDistricts = (value) => ["case", inDistrictState, 0, value];
       map.addLayer({
         id: "county-fill", type: "fill", ...tiles("counties"),
@@ -731,7 +736,7 @@
             ZK - FADE, laterInDistricts(countyOpacity),
             ZK + FADE, countyOpacity,
             Z2 - FADE, countyOpacity,
-            Z2 + FADE, 0],
+            Z2 + FADE, countyBeyond(null)],
         },
       });
       map.addLayer({
@@ -859,7 +864,8 @@
           "text-transform": "uppercase",
           "text-letter-spacing": 0.06,
           "text-max-width": 7,
-          "symbol-sort-key": ["-", ["get", "KM"]],
+          ...fitEverywhere,
+          "symbol-sort-key": ["get", "KM"],
         },
         paint: { ...halo, "text-opacity": band(null, Z1, 1) },
       });
@@ -1154,8 +1160,21 @@
       veil("state-dim", focus.state, null);
       veil("district-dim", focus.district, focus.state);
       veil("county-dim", focus.county, focus.district || focus.state);
+      scopeToCounty(focus.county);
       applyLabelVisibility();
       renderPanel();
+    }
+
+    // With a county in focus only its own municipalities are drawn, named
+    // and clickable; the counties around it stay plain county areas.
+    const MUNI_LAYERS = ["muni-fill", "muni-zones", "muni-line", "municipalities-outline", "muni-labels", "muni-plates"];
+    function scopeToCounty(county) {
+      const rs = county?.properties.RS || null;
+      const filter = rs && ["==", ["slice", ["get", "RS"], 0, rs.length], rs];
+      for (const id of MUNI_LAYERS) map.setFilter(id, filter || null);
+      const paint = map.getPaintProperty("county-fill", "fill-opacity");
+      paint[paint.length - 1] = countyBeyond(rs);
+      map.setPaintProperty("county-fill", "fill-opacity", paint);
     }
 
     const stateOf = (f) => byId.states.get(f.properties.RS.slice(0, 2)) || null;
@@ -1338,7 +1357,7 @@
         $("title").textContent = "Deutschland";
         const total = [...byId.states.values()].reduce((sum, f) => sum + (f.properties.EW || 0), 0);
         text(`${people(total)} · 16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(municipalityCount)} Gemeinden`);
-        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> <kbd>Esc</kbd> geht eine Ebene hoch.</span>";
+        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;
         text("Gemeinde in ");
@@ -1609,9 +1628,24 @@
         updateLevelButtons();
       });
 
+      // Shortcuts on the map (not while typing): Esc or arrow up one level
+      // up, F search, H all of Germany, D plates on and off. Captured before
+      // the map, which would pan with the arrow key.
       window.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && document.activeElement !== $("search")) goUp();
-      });
+        const typing = e.target.closest?.("input, textarea, select, [contenteditable]");
+        if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+        const act = {
+          Escape: goUp,
+          ArrowUp: goUp,
+          f: () => setSearchOpen(true),
+          h: goHome,
+          d: () => $("t-plates").click(),
+        }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+        if (!act) return;
+        e.preventDefault();
+        e.stopPropagation();
+        act();
+      }, true);
 
       document.querySelectorAll("#levels button").forEach((button) => {
         button.onclick = () => {
@@ -1780,7 +1814,7 @@
     function setPlates(on) {
       platesOn = on;
       $("t-plates").setAttribute("aria-pressed", String(on));
-      $("t-plates").title = on ? "Namen anzeigen" : "Kfz-Kennzeichen anzeigen";
+      $("t-plates").title = on ? "Namen anzeigen (D)" : "Kfz-Kennzeichen anzeigen (D)";
       applyLabelVisibility();
     }
 
