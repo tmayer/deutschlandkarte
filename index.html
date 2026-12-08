@@ -907,11 +907,14 @@
       // where Z1 is still district level, only the plates of the most
       // populous counties (wide padding, largest first); on county level
       // every county's plate, like the names.
+      // Added finer level first: symbols are placed top layer first, so where
+      // two levels cross-fade, the coarser one (fewer plates, no overlap)
+      // gets its spots before the finer one, which may overlap, takes them.
       for (const [id, filter, from, to, fit] of [
-        ["county-plates-all", ["has", "RS"], null, Z1, { "text-padding": 16 }],
+        ["county-plates-d", inDistrictState, ZK, Z2, fitEverywhere],
         ["county-plates", ["!", inDistrictState], Z1, Z2, fitEverywhere],
         ["county-plates-top", inDistrictState, Z1, ZK, { "text-padding": 22 }],
-        ["county-plates-d", inDistrictState, ZK, Z2, fitEverywhere],
+        ["county-plates-all", ["has", "RS"], null, Z1, { "text-padding": 16 }],
       ]) {
         map.addLayer({
           id, type: "symbol", source: "county-labels", filter,
@@ -1256,7 +1259,7 @@
       const level = activeLevel();
       if (level === "states") return {};
       if (level === "districts" && focus.state) {
-        return { feature: focus.state, minZoom: Z1 + 0.25, maxZoom: ZK - 0.3 };
+        return { feature: focus.state, minZoom: Z1 + 0.25, maxZoom: ZK - 0.4 };
       }
       if (level === "counties" && focus.district) {
         return { feature: focus.district, minZoom: ZK + 0.25, maxZoom: Z2 - 0.4 };
@@ -1285,7 +1288,7 @@
 
     function showState(state) {
       setFocus({ state });
-      flyToFeature(state, { minZoom: Z1 + 0.25, maxZoom: hasDistricts(state) ? ZK - 0.3 : Z2 - 0.4 });
+      flyToFeature(state, { minZoom: Z1 + 0.25, maxZoom: hasDistricts(state) ? ZK - 0.4 : Z2 - 0.4 });
     }
 
     function showDistrict(district) {
