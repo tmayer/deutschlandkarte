@@ -141,6 +141,16 @@
     #title { font-size: 22px; font-weight: 700; margin: 2px 0 2px; line-height: 1.2; }
     #meta { color: var(--muted); font-size: 13px; line-height: 1.5; }
     #plates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    /* Population mode: legend and the largest areas in the panel */
+    #census { margin-top: 10px; font-size: 13px; }
+    #census:empty { display: none; }
+    #census .scale { height: 8px; border-radius: 4px; margin: 4px 0 2px; }
+    #census .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
+    #census ol { margin: 8px 0 0; padding-left: 22px; line-height: 1.6; }
+    #census ol button { all: unset; cursor: pointer; color: var(--accent); }
+    #census ol button:hover { text-decoration: underline; }
+    #census ol span { color: var(--muted); }
+    #census .rank { margin-top: 6px; color: var(--muted); }
     #plates:empty { display: none; }
     .plate {
       display: inline-flex;
@@ -188,7 +198,7 @@
     }
     #wiki a { display: inline-block; margin-top: 6px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13px; }
     #grip { display: none; }
-    #panel.folded > :is(#meta, #plates, #wiki, #hint) { display: none; }
+    #panel.folded > :is(#meta, #census, #plates, #wiki, #hint) { display: none; }
     #hint { margin-top: 12px; font-size: 13px; color: var(--muted); line-height: 1.5; }
     #hint:empty { display: none; }
     kbd {
@@ -378,6 +388,7 @@
       <h2 id="title">Deutschland</h2>
       <div id="where"></div>
       <div id="meta"></div>
+      <div id="census"></div>
       <div id="plates"></div>
       <div id="wiki"></div>
       <div id="hint"></div>
@@ -501,6 +512,7 @@
     const focus = { state: null, district: null, county: null, municipality: null };
     let hovered = null;
     let platesOn = false;
+    let censusOn = false; // population mode
     let numbers = null; // jump numbers while on, see startNumbers
     const LABEL_DATA = {}; // label points without numbers, by source
     let sheetCollapsed = false; // bottom sheet on small screens, folded card otherwise
@@ -564,6 +576,8 @@
         <ellipse cx="12" cy="12" rx="8.2" ry="5.8" fill="#fff" stroke="#1f2937" stroke-width="1.4"/>
         <text x="12" y="15.2" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif"
           font-weight="800" font-size="9" fill="#1f2937">D</text>`),
+      census: tile("#a8956b", `
+        <path d="M6.5 18V13M10.2 18V9.5M13.9 18v-6M17.6 18V6.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`),
       up: tile("#8b8f96", `
         <path d="M12 17.5V7M7.6 11 12 6.6l4.4 4.4" fill="none" stroke="#fff" stroke-width="2.4"
           stroke-linecap="round" stroke-linejoin="round"/>`),
@@ -577,6 +591,7 @@
           <button id="t-search" class="phone-only" title="Suchen (F)" aria-label="Suchen" aria-expanded="false" aria-controls="search-box">${ICONS.search}</button>
           <button id="t-home" title="Ganz Deutschland (H)" aria-label="Ganz Deutschland">${ICONS.home}</button>
           <button id="t-plates" title="Kfz-Kennzeichen anzeigen (D)" aria-label="Kfz-Kennzeichen" aria-pressed="false">${ICONS.plate}</button>
+          <button id="t-census" title="Einwohner einfärben (E)" aria-label="Einwohner einfärben" aria-pressed="false">${ICONS.census}</button>
           <button id="t-up" title="Eine Ebene hoch (↑ oder Esc)" aria-label="Eine Ebene hoch">${ICONS.up}</button>`;
         return el;
       }
@@ -629,6 +644,10 @@
 
       addSources(states, districts, counties);
       addLayers();
+      // Population as feature state, for the population mode's colours.
+      for (const level of ["states", "districts", "counties"]) {
+        for (const f of byId[level].values()) setState(level, f, "ew", f.properties.EW || 0);
+      }
       bindEvents();
       // Rendered features are needed to find the area at the centre.
       map.once("idle", syncFocusToView);
@@ -1082,6 +1101,7 @@
             byId.municipalities.set(f.properties.RS, f);
             municipalityFeatures.push(f);
             if (f.properties.ZI) setState("municipalities", f, "zone", f.properties.ZI);
+            setState("municipalities", f, "ew", f.properties.EW || 0);
           }
           setLabelData("muni-labels", labelPoints(municipalityFeatures));
           updatePlaceFilter();
@@ -1389,7 +1409,7 @@
         $("title").textContent = "Deutschland";
         const total = [...byId.states.values()].reduce((sum, f) => sum + (f.properties.EW || 0), 0);
         text(`${people(total)} · 16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(municipalityCount)} Gemeinden`);
-        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>I</kbd> Info auf/zu, <kbd>Leertaste</kbd> Zahlen zum Anspringen.</span>";
+        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>E</kbd> Einwohner, <kbd>I</kbd> Info auf/zu, <kbd>Leertaste</kbd> Zahlen zum Anspringen.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;
         text("Gemeinde in ");
@@ -1439,6 +1459,7 @@
         $("plates").append(el);
       }
 
+      renderCensus();
       renderWiki(wikiTitle, current);
     }
 
@@ -1659,10 +1680,11 @@
         if (!e.byApp) syncFocusToView();
         updateLevelButtons();
         if (numbers) startNumbers();
+        if (censusOn) renderCensus();
       });
 
       // Shortcuts on the map (not while typing): Esc or arrow up one level
-      // up, F search, H all of Germany, D plates on and off, I info panel
+      // up, F search, H all of Germany, D plates and E population on and off, I info panel
       // open and closed, space numbers on and off (then a number jumps to
       // its area). Captured before the map, which would pan with the arrow
       // key.
@@ -1681,6 +1703,7 @@
           f: () => setSearchOpen(true),
           h: goHome,
           d: () => $("t-plates").click(),
+          e: () => $("t-census").click(),
           i: () => setSheetCollapsed(!sheetCollapsed),
         }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
         if (!act) return;
@@ -1711,6 +1734,7 @@
       $("t-search").onclick = () => setSearchOpen(!document.body.classList.contains("search-open"));
       $("t-up").onclick = goUp;
       $("t-plates").onclick = () => setPlates(!platesOn);
+      $("t-census").onclick = () => setCensus(!censusOn);
     }
 
     // On phones the search field stays folded away behind the search button.
@@ -1962,6 +1986,86 @@
         : count ? `Zahl tippen (1–${count}) · <kbd>Leertaste</kbd> beendet`
         : "Keine Namen im Bild · <kbd>Leertaste</kbd> beendet";
       bar.classList.add("on");
+    }
+
+    // ------------------------------------------------------------------
+    // Population mode: each level coloured by inhabitants, the more the
+    // darker (log scale, own range per level), with a legend and the
+    // largest areas of the focus in the panel.
+    // ------------------------------------------------------------------
+    const CENSUS_COLORS = ["#f7f1e3", "#edd5a6", "#dca868", "#b86b3b", "#76361f"];
+    const CENSUS_STOPS = {
+      states: [700e3, 2e6, 4e6, 8e6, 18e6],
+      districts: [1e6, 1.5e6, 2.5e6, 4e6, 5.5e6],
+      counties: [60e3, 120e3, 200e3, 350e3, 1e6],
+      municipalities: [500, 2500, 10e3, 50e3, 300e3],
+    };
+    const CENSUS_NOUN = { states: "Land", districts: "Bezirk", counties: "Kreis", municipalities: "Gemeinde" };
+    const censusColor = (level) => ["interpolate", ["linear"],
+      ["ln", ["max", 1, ["number", ["feature-state", "ew"], 1]]],
+      ...CENSUS_STOPS[level].flatMap((n, i) => [Math.log(n), CENSUS_COLORS[i]])];
+    const ordinaryColor = {};
+    const short = (n) => (n >= 1e6 ? `${fmtMillions.format(n / 1e6)} Mio.` : n >= 1e4 ? `${fmt.format(Math.round(n / 1e3))} Tsd.` : fmt.format(n));
+
+    function setCensus(on) {
+      censusOn = on;
+      $("t-census").setAttribute("aria-pressed", String(on));
+      $("t-census").title = on ? "Normale Farben (E)" : "Einwohner einfärben (E)";
+      for (const [level, id] of Object.entries(FILL)) {
+        ordinaryColor[id] ??= map.getPaintProperty(id, "fill-color");
+        map.setPaintProperty(id, "fill-color", on ? censusColor(level) : ordinaryColor[id]);
+      }
+      // Municipalities are normally see-through to the base map; here the
+      // colour is the point, so they get more cover.
+      ordinaryColor.muniOpacity ??= map.getPaintProperty("muni-fill", "fill-opacity");
+      map.setPaintProperty("muni-fill", "fill-opacity", on
+        ? ["interpolate", ["linear"], ["zoom"], Z2 - FADE, 0, Z2 + FADE, pick(0.9, 0.8), 12, pick(0.8, 0.65), 14, pick(0.55, 0.35)]
+        : ordinaryColor.muniOpacity);
+      renderCensus();
+    }
+
+    function renderCensus() {
+      const box = $("census");
+      box.innerHTML = "";
+      if (!censusOn) return;
+      // Legend for the level on screen.
+      const level = activeLevel();
+      const stops = CENSUS_STOPS[level];
+      const legend = document.createElement("div");
+      legend.innerHTML = `Einwohner je ${CENSUS_NOUN[level]}
+        <div class="scale" style="background: linear-gradient(to right, ${CENSUS_COLORS.join(", ")})"></div>
+        <div class="ticks">${stops.map((n, i) => `<span>${i === stops.length - 1 ? "≥ " : i === 0 ? "≤ " : ""}${short(n)}</span>`).join("")}</div>`;
+      box.append(legend);
+
+      // The largest areas one level below the focus, or the rank of a
+      // municipality in its county.
+      const { state, district, county, municipality } = focus;
+      const within = (lvl, parent) => [...byId[lvl].values()].filter((f) => !parent || f.properties.RS.startsWith(parent.properties.RS));
+      let children = null;
+      let childLevel = null;
+      if (municipality) {
+        const all = within("municipalities", county).sort((a, b) => (b.properties.EW || 0) - (a.properties.EW || 0));
+        const rank = all.indexOf(municipality) + 1;
+        if (rank) box.append(Object.assign(document.createElement("div"), {
+          className: "rank", textContent: `Platz ${rank} von ${all.length} Gemeinden im Kreis nach Einwohnern`,
+        }));
+        return;
+      } else if (county) [childLevel, children] = ["municipalities", within("municipalities", county)];
+      else if (district) [childLevel, children] = ["counties", within("counties", district)];
+      else if (state) [childLevel, children] = hasDistricts(state) ? ["districts", within("districts", state)] : ["counties", within("counties", state)];
+      else [childLevel, children] = ["states", within("states")];
+      if (!children.length) return;
+      const top = children.sort((a, b) => (b.properties.EW || 0) - (a.properties.EW || 0)).slice(0, 5);
+      const heading = { states: "Größte Länder", districts: "Größte Bezirke", counties: "Größte Kreise", municipalities: "Größte Gemeinden" }[childLevel];
+      const list = document.createElement("ol");
+      for (const f of top) {
+        const li = document.createElement("li");
+        const go = Object.assign(document.createElement("button"), { textContent: f.properties.GEN });
+        go.onclick = () => show(childLevel, f);
+        li.append(go, Object.assign(document.createElement("span"), { textContent: ` · ${short(f.properties.EW || 0)}` }));
+        list.append(li);
+      }
+      box.append(Object.assign(document.createElement("div"), { textContent: heading, style: "margin-top: 10px; font-weight: 600" }), list);
     }
 
     function setPlates(on) {

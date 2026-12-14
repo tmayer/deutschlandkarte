@@ -15,8 +15,12 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
 - **Reinfliegen:** Ein Klick fliegt sanft auf die Fläche, die Umgebung wird
   ausgegraut, bleibt aber in ihren Farben erkennbar. Ist ein Kreis gewählt,
   erscheinen nur dessen Gemeinden; die Nachbarkreise bleiben einfache Flächen.
+- **Einwohner-Modus** (Button mit Balken oder `E`): Jede Ebene wird nach
+  Einwohnern eingefärbt, je mehr, desto dunkler (logarithmisch, eigene Skala je
+  Ebene). Das Info-Feld zeigt die Legende, die fünf größten Gebiete eine Ebene
+  tiefer und bei einer Gemeinde ihren Platz im Kreis.
 - **Tastenkürzel (Desktop):** `↑` oder `Esc` eine Ebene hoch, `F` Suche,
-  `H` ganz Deutschland, `D` Kennzeichen an/aus,
+  `H` ganz Deutschland, `D` Kennzeichen an/aus, `E` Einwohner-Modus,
   `I` Info-Feld auf/zu. `Leertaste` setzt hinter jeden Namen im Bild eine Zahl;
   die Zahl tippen springt dorthin wie ein Klick (ab 10 zweistellig, die zweite
   Ziffer innerhalb einer Sekunde). Nochmal `Leertaste` oder `Esc` blendet sie aus.
