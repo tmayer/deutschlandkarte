@@ -197,8 +197,18 @@
       overflow: hidden;
     }
     #wiki a { display: inline-block; margin-top: 6px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13px; }
+    #famous { clear: both; margin-top: 14px; font-size: 13px; line-height: 1.45; }
+    #famous:empty { display: none; }
+    #famous h3 { margin: 0 0 2px; font-size: 14px; }
+    #famous h4 { margin: 10px 0 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    #famous ul { list-style: none; margin: 0; padding: 0; }
+    #famous li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #famous a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    #famous a:hover { text-decoration: underline; }
+    #famous li span { color: var(--muted); }
+    #famous .source { margin-top: 8px; font-size: 11px; color: var(--muted); }
     #grip { display: none; }
-    #panel.folded > :is(#meta, #census, #plates, #wiki, #hint) { display: none; }
+    #panel.folded > :is(#meta, #census, #plates, #wiki, #famous, #hint) { display: none; }
     #hint { margin-top: 12px; font-size: 13px; color: var(--muted); line-height: 1.5; }
     #hint:empty { display: none; }
     kbd {
@@ -391,6 +401,7 @@
       <div id="census"></div>
       <div id="plates"></div>
       <div id="wiki"></div>
+      <div id="famous"></div>
       <div id="hint"></div>
     </section>
   </div>
@@ -1461,6 +1472,77 @@
 
       renderCensus();
       renderWiki(wikiTitle, current);
+      renderFamous(current);
+    }
+
+    // ------------------------------------------------------------------
+    // "Bekannt für": people, companies and sights from Wikidata, one file
+    // per state built by werkzeuge/bekannt.py. Counties and states show the
+    // best known entries of their municipalities.
+    // ------------------------------------------------------------------
+    const famousLoads = new Map();
+    function loadFamous(stateId) {
+      if (!famousLoads.has(stateId)) {
+        famousLoads.set(stateId, fetch(`daten/bekannt/${stateId}.json?v=${VERSION}`)
+          .then((r) => (r.ok ? r.json() : {}))
+          .catch(() => ({})));
+      }
+      return famousLoads.get(stateId);
+    }
+
+    const FAMOUS_KINDS = [["p", "Persönlichkeiten"], ["f", "Firmen und Marken"], ["s", "Sehenswertes"]];
+    async function renderFamous(forFeature) {
+      const box = $("famous");
+      box.innerHTML = "";
+      if (!forFeature) return;
+      const rs = forFeature.properties.RS;
+      const stateId = rs.slice(0, 2);
+      const [data] = await Promise.all([loadFamous(stateId), loadMunicipalities(stateId)]);
+      const current = focus.municipality || focus.county || focus.district || focus.state;
+      if (current !== forFeature) return;
+      box.innerHTML = "";
+      const single = forFeature === focus.municipality;
+      const count = single ? 3 : 5;
+      const sections = [];
+      for (const [kind, heading] of FAMOUS_KINDS) {
+        // Gather the entries of all municipalities in the area; the same
+        // item may be listed for two places, so keep it once.
+        const seen = new Map();
+        for (const [place, entries] of Object.entries(data)) {
+          if (!place.startsWith(rs) || !entries[kind]) continue;
+          for (const [name, link, description, links] of entries[kind]) {
+            if (!seen.has(link) || seen.get(link).links < links) seen.set(link, { name, link, description, links, place });
+          }
+        }
+        const top = [...seen.values()].sort((a, b) => b.links - a.links).slice(0, count);
+        if (top.length) sections.push([heading, top]);
+      }
+      if (!sections.length) return;
+      box.append(Object.assign(document.createElement("h3"), { textContent: "Bekannt für" }));
+      for (const [heading, top] of sections) {
+        box.append(Object.assign(document.createElement("h4"), { textContent: heading }));
+        const list = document.createElement("ul");
+        for (const { name, link, description, place } of top) {
+          const li = document.createElement("li");
+          const wikidata = link.startsWith("wd:");
+          li.append(Object.assign(document.createElement("a"), {
+            textContent: name,
+            href: wikidata ? `https://www.wikidata.org/wiki/${link.slice(3)}` : `https://de.wikipedia.org/wiki/${encodeURIComponent(link.replace(/ /g, "_"))}`,
+            target: "_blank",
+            rel: "noopener",
+          }));
+          const where = single ? null : byId.municipalities.get(place)?.properties.GEN;
+          const extra = [where, description].filter(Boolean).join(" · ");
+          if (extra) li.append(Object.assign(document.createElement("span"), { textContent: ` · ${extra}` }));
+          li.title = [name, where, description].filter(Boolean).join(" · ");
+          list.append(li);
+        }
+        box.append(list);
+      }
+      box.append(Object.assign(document.createElement("div"), {
+        className: "source",
+        textContent: "Nach Bekanntheit sortiert (Zahl der Wikipedia-Sprachversionen) · Quelle: Wikidata",
+      }));
     }
 
     const wikiCache = new Map();

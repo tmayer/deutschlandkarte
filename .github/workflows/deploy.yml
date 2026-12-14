@@ -1,7 +1,7 @@
 # Prüft die Karte bei jedem Push und spielt sie bei Änderungen auf main per SFTP nach IONOS.
 # Auf dem Server liegt danach:
 #   /deutschland/index.html
-#   /deutschland/daten/…      (karte.pmtiles, gebiete.json, gemeinden/, suche.json)
+#   /deutschland/daten/…      (karte.pmtiles, gebiete.json, gemeinden/, bekannt/, suche.json)
 #   /deutschland/.htaccess    (Kompression, Caching)
 # Benötigte Secrets (Settings → Secrets and variables → Actions), dieselben wie bei Deutschlandreise:
 #   IONOS_SFTP_HOST         z. B. access-1234567890.webspace-host.com
@@ -37,7 +37,7 @@ jobs:
           awk '/<script>/{f=1;next}/<\/script>/{f=0}f' index.html > /tmp/seite.js
           node --check /tmp/seite.js
       - name: Daten sind gültiges JSON
-        run: for f in daten/*.json daten/gemeinden/*.json; do node -e "JSON.parse(require('fs').readFileSync('$f'))" || { echo "::error::$f ist kein gültiges JSON"; exit 1; }; done
+        run: for f in daten/*.json daten/gemeinden/*.json daten/bekannt/*.json; do node -e "JSON.parse(require('fs').readFileSync('$f'))" || { echo "::error::$f ist kein gültiges JSON"; exit 1; }; done
       - name: Vektor-Kacheln vorhanden
         run: |
           head -c 7 daten/karte.pmtiles | grep -q PMTiles || { echo "::error::daten/karte.pmtiles fehlt oder ist keine PMTiles-Datei – bitte 'cd werkzeuge && node vg25_bauen.mjs' ausführen."; exit 1; }

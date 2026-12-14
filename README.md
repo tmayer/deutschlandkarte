@@ -26,6 +26,10 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   Ziffer innerhalb einer Sekunde). Nochmal `Leertaste` oder `Esc` blendet sie aus.
 - **Info-Feld** mit Pfad (Deutschland › Land › Kreis), Fläche, Kfz-Kennzeichen
   und Wikipedia-Kurztext.
+- **Bekannt für:** Unter dem Wikipedia-Text stehen Persönlichkeiten (dort
+  geboren), Firmen und Marken (Sitz oder Gründung) und Sehenswertes, sortiert
+  nach der Zahl der Wikipedia-Sprachversionen. Bei einer Gemeinde je drei, bei
+  Kreisen, Bezirken und Ländern die fünf bekanntesten aus allen ihren Gemeinden.
 - **Alle Namen sichtbar:** Landes-, Bezirks- und Kreisnamen weichen bei Platzmangel neben
   ihren Punkt aus, kleine Gebiete bekommen kleinere Schrift; notfalls
   überlappen sie, statt zu fehlen.
@@ -52,6 +56,7 @@ Die Flächen stammen aus den **Verwaltungsgebieten 1:25 000 (VG25)** des BKG
 - `daten/gemeinden/<Land>.json`: dasselbe für die Gemeinden, pro Land nachgeladen
 - `daten/suche.json`: Suchindex
 - `daten/kennzeichen.json`: wo jedes Kfz-Kennzeichen auf Gemeindeebene steht
+- `daten/bekannt/<Land>.json`: Persönlichkeiten, Firmen und Sehenswertes je Gemeinde
 
 Kennzeichen und Wikipedia-Links kommen aus den älteren Dateien in `topojson/`
 und werden über den Regionalschlüssel zugeordnet.
@@ -84,6 +89,15 @@ in `daten/gemeinden/`). Das nähert die früheren Kreise nur grob an:
 
 ```bash
 python3 werkzeuge/kennzeichen_orte.py
+```
+
+„Bekannt für“ kommt aus [Wikidata](https://www.wikidata.org) (CC0). Das Skript
+fragt den öffentlichen Abfragedienst ab, braucht weder Schlüssel noch KI und
+schreibt `daten/bekannt/<Land>.json` (alle Länder etwa eine Stunde, einzelne
+Länder mit ihrer Nummer, z. B. `09`):
+
+```bash
+python3 werkzeuge/bekannt.py [01 … 16]
 ```
 
 ## Lokal starten
