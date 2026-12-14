@@ -31,6 +31,11 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   Geschichte (Schlachten, Verträge, Anschläge, Brände … mit Jahr), sortiert
   nach der Zahl der Wikipedia-Sprachversionen. Bei einer Gemeinde je drei, bei
   Kreisen, Bezirken und Ländern die fünf bekanntesten aus allen ihren Gemeinden.
+  Auch Einträge mit nur einem deutschen Wikipedia-Artikel zählen, damit kleine
+  Orte nicht leer bleiben; sie stehen hinter den bekannteren.
+- **Ortsteile:** Bei einer Gemeinde stehen ihre Dörfer und Stadtteile mit
+  eigenem Wikipedia-Artikel (die bekanntesten zuerst); ein Klick zeigt den
+  Kurztext, etwa Steinsfurt bei Sinsheim.
 - **Alle Namen sichtbar:** Landes-, Bezirks- und Kreisnamen weichen bei Platzmangel neben
   ihren Punkt aus, kleine Gebiete bekommen kleinere Schrift; notfalls
   überlappen sie, statt zu fehlen.
@@ -57,7 +62,7 @@ Die Flächen stammen aus den **Verwaltungsgebieten 1:25 000 (VG25)** des BKG
 - `daten/gemeinden/<Land>.json`: dasselbe für die Gemeinden, pro Land nachgeladen
 - `daten/suche.json`: Suchindex
 - `daten/kennzeichen.json`: wo jedes Kfz-Kennzeichen auf Gemeindeebene steht
-- `daten/bekannt/<Land>.json`: Persönlichkeiten, Firmen, Sehenswertes und Ereignisse je Gemeinde
+- `daten/bekannt/<Land>.json`: Persönlichkeiten, Firmen, Sehenswertes, Ereignisse und Ortsteile je Gemeinde
 
 Kennzeichen und Wikipedia-Links kommen aus den älteren Dateien in `topojson/`
 und werden über den Regionalschlüssel zugeordnet.

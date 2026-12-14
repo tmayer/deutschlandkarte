@@ -12,15 +12,19 @@ For every municipality (matched by its official key, Wikidata P439):
   s  sights located there (P131, also in one of its parts)
   e  historical events that took place there (P276, P1071, P131, also in a
      building or part of the place), with their year
+  o  its parts (villages, quarters) that have a German Wikipedia article
 
 Items are ranked by the number of Wikipedia language versions (sitelinks), a
-rough but robust measure of how well known something is. The top entries per
+rough but robust measure of how well known something is. Items down to a
+single sitelink count, so small places get entries too, but those without a
+German article are left out unless they are well known. The top entries per
 municipality go to daten/bekannt/NN.json as
 
-    {"<RS>": {"p": [[name, link, description, sitelinks], ...], "f": ..., "s": ..., "e": ...}}
+    {"<RS>": {"p": [[name, link, description, sitelinks], ...], "f": ..., "s": ..., "e": ...,
+              "o": [[name, title], ...]}}
 
-(events carry the year as a fifth value), where link is the title of the German Wikipedia article or "wd:Q…" when there
-is none. The map adds them up for counties and states. Run it again after
+where link is the title of the German Wikipedia article or "wd:Q…" when there
+is none; events carry their year as a fifth value. The map adds them up for counties and states. Run it again after
 vg25_bauen.mjs when municipalities change.
 """
 
@@ -41,7 +45,10 @@ AGENT = "deutschlandkarte-bekannt/1.0 (offline data build; python urllib)"
 KEEP = 5  # per municipality and category; counties and states use the best of these
 
 # Minimum sitelinks for a candidate; keeps the result sets small.
-MIN_LINKS = {"p": 3, "f": 2, "s": 2, "e": 3}
+MIN_LINKS = {"p": 1, "f": 1, "s": 1, "e": 2}
+# Below this many sitelinks an item needs a German Wikipedia article.
+NEED_ARTICLE = 3
+MAX_PARTS = 40
 
 # Classes (with all their subclasses) that make an item count as company or
 # sight, and classes that rule it out even if it matches.
@@ -85,6 +92,8 @@ NOT_EVENT = [
     "Q13406554", "Q16510064",  # sports event, sports competition
     "Q40231", "Q132241",  # election, festival
 ]
+PART = ["Q486972"]  # human settlement
+NOT_PART = ["Q1747689", "Q350895", "Q15284"]  # deserted settlement, Wüstung, municipality
 # A sight or event listed in more places than this is a region, not a sight of the place.
 MAX_PLACES = 2
 
@@ -149,6 +158,35 @@ CANDIDATES = {
       ?x wdt:P31 ?type .
     }} GROUP BY ?ags ?x ?n""",
 }
+
+
+PARTS = """SELECT ?ags ?x ?t ?n (GROUP_CONCAT(DISTINCT ?type) AS ?types) WHERE {{
+  ?m wdt:P439 ?ags . FILTER(STRSTARTS(?ags, "{prefix}"))
+  ?x wdt:P131 ?m ; wdt:P31 ?type ; wikibase:sitelinks ?n .
+  FILTER NOT EXISTS {{ ?x wdt:P439 [] }}
+  ?a schema:about ?x ; schema:isPartOf <https://de.wikipedia.org/> ; schema:name ?t .
+}} GROUP BY ?ags ?x ?t ?n"""
+
+
+def parts(prefix, counties, rs_of, classes):
+    """Villages and quarters with a German article, best known first."""
+    try:
+        rows = sparql(PARTS.format(prefix=prefix), tries=2)
+    except TimeoutError:
+        rows = [b for county in counties for b in sparql(PARTS.format(prefix=county))]
+    good, bad = classes
+    found = {}
+    for b in rows:
+        rs = rs_of.get(b["ags"]["value"])
+        types = {t.rsplit("/", 1)[1] for t in b["types"]["value"].split()}
+        if not rs or not types & good or types & bad:
+            continue
+        title = b["t"]["value"]
+        # "Dühren (Sinsheim)" → "Dühren"
+        name = title.split(" (")[0]
+        found.setdefault(rs, {})[title] = (int(b["n"]["value"]), name)
+    return {rs: [[name, title] for title, (n, name) in sorted(items.items(), key=lambda i: (-i[1][0], i[1][1]))][:MAX_PARTS]
+            for rs, items in found.items()}
 
 
 def candidates(kind, prefix, counties):
@@ -312,6 +350,8 @@ def build_state(state, classes):
             if x not in info:
                 continue  # no German label: too obscure here
             label, title, description = info[x]
+            if not title and n < NEED_ARTICLE:
+                continue
             out.append([label, title or f"wd:{x}", description[:90], n])
             if kind == "e" and x in year:
                 out[-1].append(year[x])
@@ -319,6 +359,9 @@ def build_state(state, classes):
                 break
         if out:
             result.setdefault(rs, {})[kind] = out
+    for rs, found in parts(state, counties, rs_of, classes["o"]).items():
+        result.setdefault(rs, {})["o"] = found
+    print(f"  o: {sum('o' in e for e in result.values())} Gemeinden mit Ortsteilen", flush=True)
     return result
 
 
@@ -331,6 +374,7 @@ def main():
         "f": (subclasses(COMPANY), subclasses(NOT_COMPANY)),
         "s": (subclasses(SIGHT), subclasses(NOT_SIGHT)),
         "e": (subclasses(EVENT), subclasses(NOT_EVENT)),
+        "o": (subclasses(PART), subclasses(NOT_PART)),
     }
     for state in states:
         print(f"Land {state}", flush=True)

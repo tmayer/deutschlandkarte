@@ -197,6 +197,19 @@
       overflow: hidden;
     }
     #wiki a { display: inline-block; margin-top: 6px; color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13px; }
+    #parts { clear: both; margin-top: 12px; font-size: 13px; }
+    #parts:empty { display: none; }
+    #parts h3 { margin: 0 0 6px; font-size: 14px; }
+    #parts .chips { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+    #parts .chips button {
+      font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 999px; cursor: pointer;
+      border: 1px solid rgba(47, 75, 209, 0.35); background: transparent; color: var(--accent);
+    }
+    #parts .chips button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+    #parts .more { color: var(--muted); }
+    #parts .summary { margin-top: 8px; line-height: 1.5; }
+    #parts .summary p { margin: 0; }
+    #parts .summary a { display: inline-block; margin-top: 4px; color: var(--accent); text-decoration: none; font-weight: 600; }
     #famous { clear: both; margin-top: 14px; font-size: 13px; line-height: 1.45; }
     #famous:empty { display: none; }
     #famous h3 { margin: 0 0 2px; font-size: 14px; }
@@ -209,7 +222,7 @@
     #famous .year { font-weight: 600; font-variant-numeric: tabular-nums; }
     #famous .source { margin-top: 8px; font-size: 11px; color: var(--muted); }
     #grip { display: none; }
-    #panel.folded > :is(#meta, #census, #plates, #wiki, #famous, #hint) { display: none; }
+    #panel.folded > :is(#meta, #census, #plates, #wiki, #parts, #famous, #hint) { display: none; }
     #hint { margin-top: 12px; font-size: 13px; color: var(--muted); line-height: 1.5; }
     #hint:empty { display: none; }
     kbd {
@@ -402,6 +415,7 @@
       <div id="census"></div>
       <div id="plates"></div>
       <div id="wiki"></div>
+      <div id="parts"></div>
       <div id="famous"></div>
       <div id="hint"></div>
     </section>
@@ -1491,10 +1505,52 @@
       return famousLoads.get(stateId);
     }
 
+    // Villages and quarters of a municipality that have their own article;
+    // a click shows its Wikipedia summary below the list.
+    function renderParts(parts) {
+      const box = $("parts");
+      box.innerHTML = "";
+      if (!parts?.length) return;
+      const SHOWN = 12;
+      box.append(Object.assign(document.createElement("h3"), { textContent: "Ortsteile" }));
+      const chips = Object.assign(document.createElement("div"), { className: "chips" });
+      const summary = Object.assign(document.createElement("div"), { className: "summary" });
+      let open = null;
+      const chip = ([name, title]) => {
+        const button = Object.assign(document.createElement("button"), { textContent: name, title });
+        button.setAttribute("aria-pressed", "false");
+        button.onclick = async () => {
+          chips.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false"));
+          summary.innerHTML = "";
+          if (open === title) { open = null; return; }
+          open = title;
+          button.setAttribute("aria-pressed", "true");
+          const page = await wikiSummary(title);
+          if (open !== title) return;
+          summary.append(Object.assign(document.createElement("p"), {
+            textContent: page?.type === "standard" ? page.extract : "Kein Kurztext gefunden.",
+          }));
+          summary.append(Object.assign(document.createElement("a"), {
+            href: page?.content_urls?.desktop?.page || `https://de.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}`,
+            target: "_blank", rel: "noopener", textContent: `${name} auf Wikipedia →`,
+          }));
+        };
+        return button;
+      };
+      parts.slice(0, SHOWN).forEach((p) => chips.append(chip(p)));
+      if (parts.length > SHOWN) {
+        const more = Object.assign(document.createElement("button"), { className: "more", textContent: `+ ${parts.length - SHOWN} weitere` });
+        more.onclick = () => { more.remove(); parts.slice(SHOWN).forEach((p) => chips.append(chip(p))); };
+        chips.append(more);
+      }
+      box.append(chips, summary);
+    }
+
     const FAMOUS_KINDS = [["p", "Persönlichkeiten"], ["f", "Firmen und Marken"], ["s", "Sehenswertes"], ["e", "Geschichte"]];
     async function renderFamous(forFeature) {
       const box = $("famous");
       box.innerHTML = "";
+      $("parts").innerHTML = "";
       if (!forFeature) return;
       const rs = forFeature.properties.RS;
       const stateId = rs.slice(0, 2);
@@ -1503,6 +1559,7 @@
       if (current !== forFeature) return;
       box.innerHTML = "";
       const single = forFeature === focus.municipality;
+      renderParts(single ? data[rs]?.o : null);
       const count = single ? 3 : 5;
       const sections = [];
       for (const [kind, heading] of FAMOUS_KINDS) {
@@ -1550,6 +1607,14 @@
     }
 
     const wikiCache = new Map();
+    function wikiSummary(title) {
+      if (!wikiCache.has(title)) {
+        wikiCache.set(title, fetch(`https://de.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null));
+      }
+      return wikiCache.get(title);
+    }
     let wikiRequest = 0;
     async function renderWiki(title, forFeature) {
       const box = $("wiki");
@@ -1558,12 +1623,7 @@
       // may fill the box, or the text shows up twice.
       const request = ++wikiRequest;
       if (!title) return;
-      if (!wikiCache.has(title)) {
-        wikiCache.set(title, fetch(`https://de.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null));
-      }
-      const summary = await wikiCache.get(title);
+      const summary = await wikiSummary(title);
       const current = focus.municipality || focus.county || focus.district || focus.state;
       if (request !== wikiRequest || current !== forFeature || !summary || summary.type !== "standard") return;
       if (summary.thumbnail?.source) {
