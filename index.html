@@ -206,6 +206,7 @@
     #famous a { color: var(--accent); text-decoration: none; font-weight: 600; }
     #famous a:hover { text-decoration: underline; }
     #famous li span { color: var(--muted); }
+    #famous .year { font-weight: 600; font-variant-numeric: tabular-nums; }
     #famous .source { margin-top: 8px; font-size: 11px; color: var(--muted); }
     #grip { display: none; }
     #panel.folded > :is(#meta, #census, #plates, #wiki, #famous, #hint) { display: none; }
@@ -1490,7 +1491,7 @@
       return famousLoads.get(stateId);
     }
 
-    const FAMOUS_KINDS = [["p", "Persönlichkeiten"], ["f", "Firmen und Marken"], ["s", "Sehenswertes"]];
+    const FAMOUS_KINDS = [["p", "Persönlichkeiten"], ["f", "Firmen und Marken"], ["s", "Sehenswertes"], ["e", "Geschichte"]];
     async function renderFamous(forFeature) {
       const box = $("famous");
       box.innerHTML = "";
@@ -1510,8 +1511,8 @@
         const seen = new Map();
         for (const [place, entries] of Object.entries(data)) {
           if (!place.startsWith(rs) || !entries[kind]) continue;
-          for (const [name, link, description, links] of entries[kind]) {
-            if (!seen.has(link) || seen.get(link).links < links) seen.set(link, { name, link, description, links, place });
+          for (const [name, link, description, links, year] of entries[kind]) {
+            if (!seen.has(link) || seen.get(link).links < links) seen.set(link, { name, link, description, links, year, place });
           }
         }
         const top = [...seen.values()].sort((a, b) => b.links - a.links).slice(0, count);
@@ -1522,8 +1523,9 @@
       for (const [heading, top] of sections) {
         box.append(Object.assign(document.createElement("h4"), { textContent: heading }));
         const list = document.createElement("ul");
-        for (const { name, link, description, place } of top) {
+        for (const { name, link, description, year, place } of top) {
           const li = document.createElement("li");
+          if (year) li.append(Object.assign(document.createElement("b"), { className: "year", textContent: `${year < 0 ? `${-year} v. Chr.` : year} ` }));
           const wikidata = link.startsWith("wd:");
           li.append(Object.assign(document.createElement("a"), {
             textContent: name,
@@ -1531,10 +1533,12 @@
             target: "_blank",
             rel: "noopener",
           }));
-          const where = single ? null : byId.municipalities.get(place)?.properties.GEN;
+          // The place, unless the area is just that one place (Berlin, Hamburg).
+          const placeName = byId.municipalities.get(place)?.properties.GEN;
+          const where = single || placeName === forFeature.properties.GEN ? null : placeName;
           const extra = [where, description].filter(Boolean).join(" · ");
           if (extra) li.append(Object.assign(document.createElement("span"), { textContent: ` · ${extra}` }));
-          li.title = [name, where, description].filter(Boolean).join(" · ");
+          li.title = [year, name, where, description].filter(Boolean).join(" · ");
           list.append(li);
         }
         box.append(list);

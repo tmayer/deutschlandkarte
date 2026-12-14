@@ -27,7 +27,8 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
 - **Info-Feld** mit Pfad (Deutschland › Land › Kreis), Fläche, Kfz-Kennzeichen
   und Wikipedia-Kurztext.
 - **Bekannt für:** Unter dem Wikipedia-Text stehen Persönlichkeiten (dort
-  geboren), Firmen und Marken (Sitz oder Gründung) und Sehenswertes, sortiert
+  geboren), Firmen und Marken (Sitz oder Gründung), Sehenswertes und
+  Geschichte (Schlachten, Verträge, Anschläge, Brände … mit Jahr), sortiert
   nach der Zahl der Wikipedia-Sprachversionen. Bei einer Gemeinde je drei, bei
   Kreisen, Bezirken und Ländern die fünf bekanntesten aus allen ihren Gemeinden.
 - **Alle Namen sichtbar:** Landes-, Bezirks- und Kreisnamen weichen bei Platzmangel neben
@@ -56,7 +57,7 @@ Die Flächen stammen aus den **Verwaltungsgebieten 1:25 000 (VG25)** des BKG
 - `daten/gemeinden/<Land>.json`: dasselbe für die Gemeinden, pro Land nachgeladen
 - `daten/suche.json`: Suchindex
 - `daten/kennzeichen.json`: wo jedes Kfz-Kennzeichen auf Gemeindeebene steht
-- `daten/bekannt/<Land>.json`: Persönlichkeiten, Firmen und Sehenswertes je Gemeinde
+- `daten/bekannt/<Land>.json`: Persönlichkeiten, Firmen, Sehenswertes und Ereignisse je Gemeinde
 
 Kennzeichen und Wikipedia-Links kommen aus den älteren Dateien in `topojson/`
 und werden über den Regionalschlüssel zugeordnet.
