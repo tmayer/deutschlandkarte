@@ -156,6 +156,68 @@ def details(ids):
     return found
 
 
+def birth_places(ids):
+    """For each person: {official key of a municipality: [names of places there]}."""
+    found = {}
+    ids = sorted(ids)
+    for start in range(0, len(ids), 150):
+        values = " ".join(f"wd:{i}" for i in ids[start:start + 150])
+        for b in sparql(f"""SELECT ?x ?bl ?ags WHERE {{
+          VALUES ?x {{ {values} }}
+          ?x wdt:P19 ?b . ?b rdfs:label ?bl . FILTER(LANG(?bl) = "de")
+          {{ ?b wdt:P439 ?ags }} UNION {{ ?b wdt:P131 ?m . ?m wdt:P439 ?ags }}
+        }}"""):
+            found.setdefault(qid(b, "x"), {}).setdefault(b["ags"]["value"], []).append(b["bl"]["value"])
+    return found
+
+
+def wikipedia_intros(titles):
+    """Plain-text intro of German Wikipedia articles, 20 per request."""
+    found = {}
+    titles = sorted(titles)
+    for start in range(0, len(titles), 20):
+        query = urllib.parse.urlencode({
+            "action": "query", "prop": "extracts", "exintro": 1, "explaintext": 1, "exlimit": 20,
+            "redirects": 1, "format": "json", "titles": "|".join(titles[start:start + 20])})
+        request = urllib.request.Request(f"https://de.wikipedia.org/w/api.php?{query}", headers={"User-Agent": AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                data = json.load(response)["query"]
+        except (OSError, json.JSONDecodeError, KeyError):
+            continue
+        back = {r["to"]: r["from"] for r in data.get("normalized", []) + data.get("redirects", [])}
+        for page in data.get("pages", {}).values():
+            title = page.get("title", "")
+            found[back.get(title, title)] = page.get("extract", "")
+    return found
+
+
+def true_birth_places(people, info):
+    """Keys of the municipalities a person was really born in.
+
+    Some people have two birth places in Wikidata, one of them wrong
+    (Genscher: Reideburg and Regensburg). The first sentence of the German
+    Wikipedia article settles it: "(* 21. März 1927 in Reideburg; …)".
+    Only people whose places lie in different municipalities are checked;
+    if the article names none or all of them, all stay.
+    """
+    places = birth_places(people)
+    unclear = {x: by_key for x, by_key in places.items() if len(by_key) > 1 and info.get(x, (0, None))[1]}
+    intros = wikipedia_intros({info[x][1] for x in unclear})
+    result = {}
+    for x, by_key in unclear.items():
+        text = intros.get(info[x][1], "")
+        star = text.find("*")
+        if star < 0:
+            continue
+        birth = text[star:star + 160].split(";")[0].split("†")[0]
+        named = {key for key, names in by_key.items()
+                 if any(name.split(" (")[0] in birth for name in names)}
+        if named and named != set(by_key):
+            result[x] = named
+    return result
+
+
 def build_state(state, classes):
     with open(os.path.join(DATA, "gemeinden", f"{state}.json"), encoding="utf-8") as f:
         municipalities = json.load(f)
@@ -191,6 +253,16 @@ def build_state(state, classes):
     for key in best:
         best[key] = sorted(set(best[key]), reverse=True)[:KEEP * 2]
     info = details({x for entries in best.values() for _, x in entries})
+
+    people = {x for (rs, kind), entries in best.items() if kind == "p" for _, x in entries}
+    born = true_birth_places(people, info)
+    dropped = 0
+    for (rs, kind), entries in best.items():
+        if kind == "p":
+            keep = [(n, x) for n, x in entries if x not in born or rs[:5] + rs[9:] in born[x]]
+            dropped += len(entries) - len(keep)
+            entries[:] = keep
+    print(f"  {len(born)} Personen mit widersprüchlichem Geburtsort geklärt, {dropped} Einträge entfernt", flush=True)
 
     result = {}
     for (rs, kind), entries in sorted(best.items()):
