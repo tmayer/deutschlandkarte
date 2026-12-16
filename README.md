@@ -62,7 +62,7 @@ Die Flächen stammen aus den **Verwaltungsgebieten 1:25 000 (VG25)** des BKG
   Ausdehnung, Fläche, Kennzeichen), ohne Formen
 - `daten/gemeinden/<Land>.json`: dasselbe für die Gemeinden, pro Land nachgeladen
 - `daten/suche.json`: Suchindex
-- `daten/ortsteile.json`: Ortsteile je Gemeinde für die Suche (aus `werkzeuge/bekannt.py`)
+- `daten/ortsteile.json`: Ortsteile je Gemeinde für die Suche (aus `werkzeuge/ortsteile.py`)
 - `daten/kennzeichen.json`: wo jedes Kfz-Kennzeichen auf Gemeindeebene steht
 - `daten/bekannt/<Land>.json`: Persönlichkeiten, Firmen, Sehenswertes, Ereignisse und Ortsteile je Gemeinde
 
@@ -108,6 +108,17 @@ Länder mit ihrer Nummer, z. B. `09`):
 
 ```bash
 python3 werkzeuge/bekannt.py [01 … 16]
+python3 werkzeuge/bekannt.py --ortsteile [01 … 16]   # nur die Ortsteile
+```
+
+Der Suchindex der Ortsteile nimmt dazu die Dörfer, die Wikipedia nur als
+Weiterleitung auf ihre Gemeinde führt (Höllwangen → Überlingen). Die
+Weiterleitungen werden in `../deutschlandkarte_rohdaten/weiterleitungen.json`
+zwischengespeichert; das erste Holen dauert wegen der Wikipedia-Drosselung
+über eine Stunde:
+
+```bash
+python3 werkzeuge/ortsteile.py
 ```
 
 ## Lokal starten

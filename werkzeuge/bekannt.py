@@ -2,6 +2,7 @@
 
     python3 werkzeuge/bekannt.py           # all states
     python3 werkzeuge/bekannt.py 03 09     # only these states
+    python3 werkzeuge/bekannt.py --ortsteile [03 …]  # only the Ortsteile
 
 Source: Wikidata (CC0), queried at https://query.wikidata.org/. No key and no
 AI involved; the script only needs the standard library and network access.
@@ -29,7 +30,6 @@ vg25_bauen.mjs when municipalities change.
 """
 
 import http.client
-import glob
 import json
 import os
 import sys
@@ -49,7 +49,7 @@ KEEP = 5  # per municipality and category; counties and states use the best of t
 MIN_LINKS = {"p": 1, "f": 1, "s": 1, "e": 2}
 # Below this many sitelinks an item needs a German Wikipedia article.
 NEED_ARTICLE = 3
-MAX_PARTS = 40
+MAX_PARTS = 150
 
 # Classes (with all their subclasses) that make an item count as company or
 # sight, and classes that rule it out even if it matches.
@@ -93,8 +93,12 @@ NOT_EVENT = [
     "Q13406554", "Q16510064",  # sports event, sports competition
     "Q40231", "Q132241",  # election, festival
 ]
-PART = ["Q486972"]  # human settlement
-NOT_PART = ["Q1747689", "Q350895", "Q15284"]  # deserted settlement, Wüstung, municipality
+PART = ["Q486972", "Q15284"]  # human settlement, municipality (see below)
+# deserted settlement, Wüstung, concentration camp. Municipalities are kept:
+# the former ones are Ortsteile now (Lippertsreute, part of Überlingen since
+# 1975, or Untersiggingen, typed "Gemeinde"); today's carry their own key
+# (P439) and are left out by that.
+NOT_PART = ["Q1747689", "Q350895", "Q152081"]
 # A sight or event listed in more places than this is a region, not a sight of the place.
 MAX_PLACES = 2
 
@@ -161,10 +165,10 @@ CANDIDATES = {
 }
 
 
-PARTS = """SELECT ?ags ?x ?t ?n (GROUP_CONCAT(DISTINCT ?type) AS ?types) WHERE {{
+PARTS = """SELECT ?ags ?x ?t ?n (GROUP_CONCAT(DISTINCT ?type) AS ?types) (GROUP_CONCAT(DISTINCT ?own) AS ?owns) WHERE {{
   ?m wdt:P439 ?ags . FILTER(STRSTARTS(?ags, "{prefix}"))
   ?x wdt:P131 ?m ; wdt:P31 ?type ; wikibase:sitelinks ?n .
-  FILTER NOT EXISTS {{ ?x wdt:P439 [] }}
+  OPTIONAL {{ ?x wdt:P439 ?own }}
   ?a schema:about ?x ; schema:isPartOf <https://de.wikipedia.org/> ; schema:name ?t .
 }} GROUP BY ?ags ?x ?t ?n"""
 
@@ -181,6 +185,10 @@ def parts(prefix, counties, rs_of, classes):
         rs = rs_of.get(b["ags"]["value"])
         types = {t.rsplit("/", 1)[1] for t in b["types"]["value"].split()}
         if not rs or not types & good or types & bad:
+            continue
+        # A municipality of today is no Ortsteil; a former one may still
+        # carry its old key.
+        if any(own in rs_of for own in b["owns"]["value"].split()):
             continue
         title = b["t"]["value"]
         # "Dühren (Sinsheim)" → "Dühren"
@@ -366,24 +374,10 @@ def build_state(state, classes):
     return result
 
 
-def part_index():
-    """Writes daten/ortsteile.json, {RS: [name, ...]}: the Ortsteile of all
-    states for the search, which leads from Kippenhausen to Immenstaad."""
-    index = {}
-    for path in sorted(glob.glob(os.path.join(OUT, "*.json"))):
-        for rs, entry in json.load(open(path, encoding="utf-8")).items():
-            names = [name for name, _ in entry.get("o", [])]
-            if names:
-                index[rs] = names
-    path = os.path.join(OUT, "..", "ortsteile.json")
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(index, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"{sum(map(len, index.values()))} Ortsteile → daten/ortsteile.json "
-          f"({os.path.getsize(path) // 1024} KB)", flush=True)
-
-
 def main():
-    states = sys.argv[1:] or [f"{n:02d}" for n in range(1, 17)]
+    args = sys.argv[1:]
+    only_parts = "--ortsteile" in args
+    states = [a for a in args if a != "--ortsteile"] or [f"{n:02d}" for n in range(1, 17)]
     os.makedirs(OUT, exist_ok=True)
     print("Klassen laden …", flush=True)
     classes = {
@@ -394,6 +388,25 @@ def main():
         "o": (subclasses(PART), subclasses(NOT_PART)),
     }
     for state in states:
+        if only_parts:
+            print(f"Land {state}: Ortsteile", flush=True)
+            path = os.path.join(OUT, f"{state}.json")
+            with open(path, encoding="utf-8") as f:
+                result = json.load(f)
+            with open(os.path.join(DATA, "gemeinden", f"{state}.json"), encoding="utf-8") as f:
+                municipalities = json.load(f)
+            rs_of = {m["RS"][:5] + m["RS"][9:]: m["RS"] for m in municipalities}
+            counties = sorted({m["RS"][:5] for m in municipalities})
+            for entry in result.values():
+                entry.pop("o", None)
+            for rs, found in parts(state, counties, rs_of, classes["o"]).items():
+                result.setdefault(rs, {})["o"] = found
+            result = {rs: entry for rs, entry in result.items() if entry}
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(result, f, ensure_ascii=False, separators=(",", ":"))
+            print(f"  {sum('o' in e for e in result.values())} Gemeinden mit Ortsteilen", flush=True)
+            time.sleep(2)
+            continue
         print(f"Land {state}", flush=True)
         result = build_state(state, classes)
         path = os.path.join(OUT, f"{state}.json")
@@ -402,7 +415,7 @@ def main():
         print(f"  {len(result)} Gemeinden mit Einträgen → {os.path.relpath(path, ROOT)} "
               f"({os.path.getsize(path) // 1024} KB)", flush=True)
         time.sleep(2)
-    part_index()
+    print("Suchindex der Ortsteile: python3 werkzeuge/ortsteile.py", flush=True)
 
 
 if __name__ == "__main__":
