@@ -277,6 +277,28 @@
     .tools button:disabled { opacity: 0.35; cursor: default; }
     .phone-only { display: none !important; }
 
+    /* ---------- shortcut help (? key) ---------- */
+    #keys {
+      width: min(480px, calc(100% - 32px));
+      max-height: calc(100% - 48px);
+      padding: 18px 20px 14px;
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.96);
+      overflow: auto;
+    }
+    #keys:focus { outline: none; }
+    #keys::backdrop { background: rgba(15, 23, 42, 0.25); }
+    #keys header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+    #keys h2 { margin: 0; font-size: 17px; }
+    #keys h3 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    #keys dl { display: grid; grid-template-columns: 116px 1fr; gap: 6px 14px; margin: 0; font-size: 14px; align-items: baseline; }
+    #keys dt { white-space: nowrap; }
+    #keys dd { margin: 0; }
+    #keys kbd { font-size: 12px; padding: 2px 6px; }
+    #keys .close { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: 8px; }
+    #keys .close:hover { background: #f3f4f6; color: var(--ink); }
+    #keys p { margin: 14px 0 0; font-size: 12px; color: var(--muted); }
+
     #numbers {
       position: fixed;
       left: 50%;
@@ -355,6 +377,7 @@
       .tools button svg { width: 26px; height: 26px; }
       .phone-only { display: block !important; }
       .tools button.phone-only { display: grid !important; }
+      .tools button.desktop-only { display: none; }
       /* Search opens as its own floating card next to the search button */
       #search-box {
         position: fixed;
@@ -424,6 +447,42 @@
   <div id="tip"></div>
   <div id="loading" class="card">Gemeinden werden geladen …</div>
   <div id="numbers" class="card" role="status"></div>
+  <dialog id="keys" class="card" aria-labelledby="keys-title" tabindex="-1" autofocus>
+    <header>
+      <h2 id="keys-title">Tastenkürzel</h2>
+      <button class="close" aria-label="Schließen" title="Schließen (Esc)">×</button>
+    </header>
+    <h3>Bewegen</h3>
+    <dl>
+      <dt><kbd>↑</kbd> oder <kbd>Esc</kbd></dt><dd>Eine Ebene hoch</dd>
+      <dt><kbd>H</kbd></dt><dd>Ganz Deutschland</dd>
+      <dt><kbd>F</kbd></dt><dd>Suche öffnen</dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Hinein- und herauszoomen</dd>
+      <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↓</kbd></dt><dd>Karte verschieben</dd>
+    </dl>
+    <h3>Anzeigen</h3>
+    <dl>
+      <dt><kbd>D</kbd></dt><dd>Kfz-Kennzeichen an und aus</dd>
+      <dt><kbd>E</kbd></dt><dd>Einwohner einfärben an und aus</dd>
+      <dt><kbd>I</kbd></dt><dd>Infofeld auf- und zuklappen</dd>
+    </dl>
+    <h3>Anspringen</h3>
+    <dl>
+      <dt><kbd>Leertaste</kbd></dt><dd>Zahlen an alle Namen im Bild, noch einmal: aus</dd>
+      <dt><kbd>1</kbd> … <kbd>99</kbd></dt><dd>Fläche mit dieser Zahl öffnen</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Zahlen ausblenden</dd>
+    </dl>
+    <h3>In der Suche</h3>
+    <dl>
+      <dt><kbd>↓</kbd> <kbd>↑</kbd></dt><dd>Treffer auswählen</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Treffer öffnen</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Trefferliste schließen, dann Suche leeren</dd>
+    </dl>
+    <h3>Hilfe</h3>
+    <dl>
+      <dt><kbd>?</kbd></dt><dd>Diese Übersicht öffnen und schließen</dd>
+    </dl>
+  </dialog>
 
   <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@4/dist/pmtiles.js"></script>
@@ -605,6 +664,9 @@
           font-weight="800" font-size="9" fill="#1f2937">D</text>`),
       census: tile("#a8956b", `
         <path d="M6.5 18V13M10.2 18V9.5M13.9 18v-6M17.6 18V6.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`),
+      help: tile("#9a8aa6", `
+        <text x="12" y="17" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif"
+          font-weight="800" font-size="14" fill="#fff">?</text>`),
       up: tile("#8b8f96", `
         <path d="M12 17.5V7M7.6 11 12 6.6l4.4 4.4" fill="none" stroke="#fff" stroke-width="2.4"
           stroke-linecap="round" stroke-linejoin="round"/>`),
@@ -619,7 +681,8 @@
           <button id="t-home" title="Ganz Deutschland (H)" aria-label="Ganz Deutschland">${ICONS.home}</button>
           <button id="t-plates" title="Kfz-Kennzeichen anzeigen (D)" aria-label="Kfz-Kennzeichen" aria-pressed="false">${ICONS.plate}</button>
           <button id="t-census" title="Einwohner einfärben (E)" aria-label="Einwohner einfärben" aria-pressed="false">${ICONS.census}</button>
-          <button id="t-up" title="Eine Ebene hoch (↑ oder Esc)" aria-label="Eine Ebene hoch">${ICONS.up}</button>`;
+          <button id="t-up" title="Eine Ebene hoch (↑ oder Esc)" aria-label="Eine Ebene hoch">${ICONS.up}</button>
+          <button id="t-help" class="desktop-only" title="Tastenkürzel (?)" aria-label="Tastenkürzel" aria-haspopup="dialog">${ICONS.help}</button>`;
         return el;
       }
       onRemove() {}
@@ -1505,7 +1568,7 @@
         $("title").textContent = "Deutschland";
         const total = [...byId.states.values()].reduce((sum, f) => sum + (f.properties.EW || 0), 0);
         text(`${people(total)} · 16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(municipalityCount)} Gemeinden`);
-        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>E</kbd> Einwohner, <kbd>I</kbd> Info auf/zu, <kbd>Leertaste</kbd> Zahlen zum Anspringen.</span>";
+        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>E</kbd> Einwohner, <kbd>I</kbd> Info auf/zu, <kbd>Leertaste</kbd> Zahlen zum Anspringen, <kbd>?</kbd> alle Tasten.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;
         text("Gemeinde in ");
@@ -1938,11 +2001,18 @@
       // Shortcuts on the map (not while typing): Esc or arrow up one level
       // up, F search, H all of Germany, D plates and E population on and off, I info panel
       // open and closed, space numbers on and off (then a number jumps to
-      // its area). Captured before the map, which would pan with the arrow
-      // key.
+      // its area), ? the list of all of them. Captured before the map, which
+      // would pan with the arrow key.
       window.addEventListener("keydown", (e) => {
         const typing = e.target.closest?.("input, textarea, select, [contenteditable]");
         if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === "?") {
+          e.preventDefault();
+          e.stopPropagation();
+          return toggleKeys();
+        }
+        // While the list is open, Esc closes it (the dialog does that itself).
+        if ($("keys").open) return;
         if (numbers && (/^[0-9]$/.test(e.key) || e.key === "Escape")) {
           e.preventDefault();
           e.stopPropagation();
@@ -1987,6 +2057,25 @@
       $("t-up").onclick = goUp;
       $("t-plates").onclick = () => setPlates(!platesOn);
       $("t-census").onclick = () => setCensus(!censusOn);
+      $("t-help").onclick = toggleKeys;
+      $("keys").querySelector(".close").onclick = () => $("keys").close();
+      // A click on the dimmed backdrop (outside the card) closes it too.
+      $("keys").addEventListener("click", (e) => {
+        if (e.target === e.currentTarget) {
+          const r = e.currentTarget.getBoundingClientRect();
+          const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+          if (!inside) e.currentTarget.close();
+        }
+      });
+    }
+
+    function toggleKeys() {
+      const keys = $("keys");
+      if (keys.open) keys.close();
+      else {
+        if (numbers) stopNumbers();
+        keys.showModal();
+      }
     }
 
     // On phones the search field stays folded away behind the search button.

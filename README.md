@@ -24,6 +24,7 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   `I` Info-Feld auf/zu. `Leertaste` setzt hinter jeden Namen im Bild eine Zahl;
   die Zahl tippen springt dorthin wie ein Klick (ab 10 zweistellig, die zweite
   Ziffer innerhalb einer Sekunde). Nochmal `Leertaste` oder `Esc` blendet sie aus.
+  `?` (oder der ?-Knopf in der Leiste) zeigt alle Tastenkürzel in einem Fenster.
 - **Info-Feld** mit Pfad (Deutschland › Land › Kreis), Fläche, Kfz-Kennzeichen
   und Wikipedia-Kurztext.
 - **Bekannt für:** Unter dem Wikipedia-Text stehen Persönlichkeiten (dort
