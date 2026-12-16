@@ -29,6 +29,7 @@ vg25_bauen.mjs when municipalities change.
 """
 
 import http.client
+import glob
 import json
 import os
 import sys
@@ -365,6 +366,22 @@ def build_state(state, classes):
     return result
 
 
+def part_index():
+    """Writes daten/ortsteile.json, {RS: [name, ...]}: the Ortsteile of all
+    states for the search, which leads from Kippenhausen to Immenstaad."""
+    index = {}
+    for path in sorted(glob.glob(os.path.join(OUT, "*.json"))):
+        for rs, entry in json.load(open(path, encoding="utf-8")).items():
+            names = [name for name, _ in entry.get("o", [])]
+            if names:
+                index[rs] = names
+    path = os.path.join(OUT, "..", "ortsteile.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(index, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"{sum(map(len, index.values()))} Ortsteile → daten/ortsteile.json "
+          f"({os.path.getsize(path) // 1024} KB)", flush=True)
+
+
 def main():
     states = sys.argv[1:] or [f"{n:02d}" for n in range(1, 17)]
     os.makedirs(OUT, exist_ok=True)
@@ -385,6 +402,7 @@ def main():
         print(f"  {len(result)} Gemeinden mit Einträgen → {os.path.relpath(path, ROOT)} "
               f"({os.path.getsize(path) // 1024} KB)", flush=True)
         time.sleep(2)
+    part_index()
 
 
 if __name__ == "__main__":

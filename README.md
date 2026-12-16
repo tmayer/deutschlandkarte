@@ -39,7 +39,8 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
 - **Alle Namen sichtbar:** Landes-, Bezirks- und Kreisnamen weichen bei Platzmangel neben
   ihren Punkt aus, kleine Gebiete bekommen kleinere Schrift; notfalls
   überlappen sie, statt zu fehlen.
-- **Suche** über alle Länder, Kreise und Gemeinden (auch „Muenchen“ findet München).
+- **Suche** über alle Länder, Kreise, Gemeinden und Ortsteile (auch „Muenchen“ findet München).
+  Ein Ortsteil führt zu seiner Gemeinde und zeigt dort seinen Kurztext.
 - **Kennzeichen-Modus** zeigt die Kreise als Nummernschilder, alle gleich groß.
   Auf Deutschland-, Landes- und Bezirksebene erst die einwohnerstärksten Kreise
   (statt der Ländernamen), ab Kreisebene alle.
@@ -61,6 +62,7 @@ Die Flächen stammen aus den **Verwaltungsgebieten 1:25 000 (VG25)** des BKG
   Ausdehnung, Fläche, Kennzeichen), ohne Formen
 - `daten/gemeinden/<Land>.json`: dasselbe für die Gemeinden, pro Land nachgeladen
 - `daten/suche.json`: Suchindex
+- `daten/ortsteile.json`: Ortsteile je Gemeinde für die Suche (aus `werkzeuge/bekannt.py`)
 - `daten/kennzeichen.json`: wo jedes Kfz-Kennzeichen auf Gemeindeebene steht
 - `daten/bekannt/<Land>.json`: Persönlichkeiten, Firmen, Sehenswertes, Ereignisse und Ortsteile je Gemeinde
 
@@ -89,7 +91,9 @@ python3 werkzeuge/einwohner.py [Pfad/zu/AuszugGV3QAktuell.xlsx]
 
 Dann die Kennzeichen-Orte neu setzen. Das Skript liest die Herkunftsorte
 der Altkennzeichen aus der Wikipedia-„Liste der Kfz-Kennzeichen in
-Deutschland“ (HMÜ → Hann. Münden). Jede Gemeinde bekommt außerdem das
+Deutschland“ (HMÜ → Hann. Münden). Codes, die dort stehen, in den älteren
+Kreisdaten aber fehlen (etwa BR für Bruchsal), ergänzt es in
+`daten/gebiete.json`. Jede Gemeinde bekommt außerdem das
 Kennzeichen des nächstgelegenen Kennzeichen-Orts ihres Kreises (`KZ`, `ZI`
 in `daten/gemeinden/`). Das nähert die früheren Kreise nur grob an:
 

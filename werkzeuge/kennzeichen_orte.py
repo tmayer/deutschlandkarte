@@ -18,6 +18,9 @@ Writes daten/kennzeichen.json, a list of
 - any other old code (regions, merged towns) is stacked under the main
   code (stack 1, 2, ...).
 
+Codes the list has but the older county data lacks (BR, reissued for the
+Landkreis Karlsruhe) are added to the county's KFZ in daten/gebiete.json.
+
 It also gives every municipality the code of its area: the nearest of the
 county's placed codes (KZ, and ZI = index of that area in the county, left
 out for the main code) in daten/gemeinden/NN.json. These areas only
@@ -39,7 +42,8 @@ WIKI = ("https://de.wikipedia.org/w/api.php?action=parse&format=json&formatversi
 
 
 def origins():
-    """Code -> Wikipedia title of the town or region it is derived from."""
+    """Code -> (Wikipedia title of the town or region it is derived from,
+    the cell naming the county or town that issues it)."""
     request = urllib.request.Request(WIKI, headers={"User-Agent": "deutschlandkarte-build/1.0"})
     text = json.load(urllib.request.urlopen(request))["parse"]["wikitext"]
     found = {}
@@ -51,9 +55,48 @@ def origins():
         cells = [re.sub(r'rowspan="\d+"\s*\|', "", cell) for cell in cells]
         code = re.search(r"#([A-ZÄÖÜ]{1,3})\|", cells[0]) or re.search(r"'''([A-ZÄÖÜ]{1,3})'''", cells[0])
         link = re.search(r"\[\[([^\]|#]+)", cells[2])
-        if code and link:
-            found.setdefault(code.group(1), link.group(1).strip())
+        # Town codes (HU for "Stadt [[Hanau]]") stand for the town they name.
+        if not link and re.match(r"\s*(Stadt|Gemeinde)\b", cells[1]):
+            link = re.search(r"\[\[([^\]|#]+)", cells[1])
+        if code:
+            found.setdefault(code.group(1), (link.group(1).strip() if link else None, cells[1]))
     return found
+
+
+def add_missing(areas, by_county, rows):
+    """Codes the list has but the county data lacks (BR, reissued for the
+    Landkreis Karlsruhe) are added to the county that issues them: one
+    named in the list ("Landkreis Karlsruhe"), or the county of a town
+    ("Stadt Hanau")."""
+    have = {code for county in areas["counties"] for code in (county.get("KFZ") or "").split()}
+    named = {}
+    for county in areas["counties"]:
+        for name in (f"{county['BEZ']} {county['GEN']}", county["GEN"]):
+            named.setdefault(name, []).append(county)
+    by_name = {}
+    for rs, municipalities in by_county.items():
+        for m in municipalities:
+            by_name.setdefault(m["GEN"], set()).add(rs)
+            if m.get("WI"):
+                by_name.setdefault(m["WI"], set()).add(rs)
+    counties = {county["RS"]: county for county in areas["counties"]}
+    added = []
+    for code, (_, cell) in rows.items():
+        if code in have:
+            continue
+        links = re.findall(r"\[\[([^\]|#]+)", cell)
+        if not links:
+            continue
+        first = links[0].strip()
+        if re.match(r"\s*(Stadt|Gemeinde)\b", cell):
+            homes = [counties[rs] for rs in by_name.get(first, ()) if rs in counties]
+        else:
+            homes = named.get(first, [])
+        if len(homes) != 1:
+            continue
+        homes[0]["KFZ"] = f"{homes[0].get('KFZ', '')} {code}".strip()
+        added.append(f"{code} ({homes[0]['GEN']})")
+    return added
 
 
 def same_place(municipality, title):
@@ -77,7 +120,10 @@ def main():
             municipality.pop("ZI", None)
             by_county.setdefault(municipality["RS"][:5], []).append(municipality)
     everywhere = [m for ms in by_county.values() for m in ms]
-    towns = origins()
+    rows = origins()
+    towns = {code: title for code, (title, _) in rows.items()}
+    added = add_missing(areas, by_county, rows)
+    print(f"{len(added)} Kennzeichen ergänzt: {', '.join(added)}")
 
     plates, placed, stacked, skipped = [], 0, 0, 0
     for county in areas["counties"]:
@@ -117,6 +163,8 @@ def main():
             if zone:
                 municipality["ZI"] = zone
 
+    with open(os.path.join(DATA, "gebiete.json"), "w") as f:
+        json.dump(areas, f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(DATA, "kennzeichen.json"), "w") as f:
         json.dump(plates, f, ensure_ascii=False, separators=(",", ":"))
     for path, municipalities in files.items():

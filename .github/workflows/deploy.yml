@@ -1,7 +1,7 @@
 # Prüft die Karte bei jedem Push und spielt sie bei Änderungen auf main per SFTP nach IONOS.
 # Auf dem Server liegt danach:
 #   /deutschland/index.html
-#   /deutschland/daten/…      (karte.pmtiles, gebiete.json, gemeinden/, bekannt/, suche.json)
+#   /deutschland/daten/…      (karte.pmtiles, gebiete.json, gemeinden/, bekannt/, suche.json, ortsteile.json)
 #   /deutschland/.htaccess    (Kompression, Caching)
 # Benötigte Secrets (Settings → Secrets and variables → Actions), dieselben wie bei Deutschlandreise:
 #   IONOS_SFTP_HOST         z. B. access-1234567890.webspace-host.com
