@@ -427,6 +427,7 @@
 
   <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
   <script src="https://unpkg.com/pmtiles@4/dist/pmtiles.js"></script>
+  <script src="https://unpkg.com/topojson-client@3/dist/topojson-client.min.js"></script>
   <script>
     // ------------------------------------------------------------------
     // Semantic zoom: below Z1 the map shows states, between Z1 and Z2
@@ -633,6 +634,7 @@
     // Names, label points, boxes and areas; the shapes are in the tiles.
     const asFeatures = (items) => ({ features: items.map((properties) => ({ properties })) });
     const areasRequest = fetch(`daten/gebiete.json?v=${VERSION}`).then((r) => r.json());
+    const overviewRequest = fetch(`daten/uebersicht.json?v=${VERSION}`).then((r) => r.json());
     map.once("style.load", async () => {
       // The base map should only give orientation: drop its labels and borders,
       // our own layers name the areas.
@@ -670,6 +672,7 @@
 
       addSources(states, districts, counties);
       addLayers();
+      addOverview(await overviewRequest);
       // Population as feature state, for the population mode's colours.
       for (const level of ["states", "districts", "counties"]) {
         for (const f of byId[level].values()) setState(level, f, "ew", f.properties.EW || 0);
@@ -772,6 +775,68 @@
 
     const DIM = { color: "#9ca3af", opacity: 0.5 };
     let countyBeyond = null;
+    // Below zoom OVERVIEW_ZOOM the states, districts and counties (and the
+    // veil outside Germany) are drawn from daten/uebersicht.json
+    // (werkzeuge/uebersicht.mjs): simplified shapes of all of Germany that
+    // are loaded once and stay in memory. Zooming out or flying across the
+    // country then never shows empty areas while tiles load; the map would
+    // otherwise have dropped the coarse tiles on the way in.
+    //
+    // Every tile layer of these levels gets a twin "<id>-grob" from the
+    // in-memory shapes for the low zooms. Filters, paint, layout, feature
+    // state and queries of a layer are passed on to its twin, so the rest of
+    // the code only knows the tile layers.
+    const OVERVIEW_ZOOM = 10;
+    const OVERVIEW = { laender: "states", bezirke: "districts", kreise: "counties", maske: "mask" };
+    const twin = (id) => `${id}-grob`;
+    function addOverview(topology) {
+      for (const [sourceLayer, object] of Object.entries(OVERVIEW)) {
+        map.addSource(`grob-${sourceLayer}`, {
+          type: "geojson", data: topojson.feature(topology, topology.objects[object]),
+          promoteId: object === "mask" ? undefined : "RS", maxzoom: OVERVIEW_ZOOM,
+        });
+      }
+      const layers = map.getStyle().layers;
+      layers.forEach((layer) => {
+        if (layer.source !== "karte") return;
+        // The municipalities show from Z2 on; below, no layer needs tiles.
+        if (!OVERVIEW[layer["source-layer"]]) {
+          if (layer.minzoom == null) map.setLayerZoomRange(layer.id, Z2 - FADE, layer.maxzoom ?? 24);
+          return;
+        }
+        const { "source-layer": sourceLayer, ...rest } = layer;
+        map.addLayer({
+          ...rest, id: twin(layer.id), source: `grob-${sourceLayer}`,
+          maxzoom: Math.min(layer.maxzoom ?? 24, OVERVIEW_ZOOM),
+        }, layer.id);
+        map.setLayerZoomRange(layer.id, Math.max(layer.minzoom ?? 0, OVERVIEW_ZOOM), Math.max(layer.maxzoom ?? 24, OVERVIEW_ZOOM));
+      });
+      for (const name of ["setFilter", "setPaintProperty", "setLayoutProperty"]) {
+        const own = map[name].bind(map);
+        map[name] = (id, ...args) => {
+          if (map.getLayer(twin(id))) own(twin(id), ...args);
+          return own(id, ...args);
+        };
+      }
+      const setFeatureState = map.setFeatureState.bind(map);
+      map.setFeatureState = (target, state) => {
+        if (target.source === "karte" && OVERVIEW[target.sourceLayer]) {
+          setFeatureState({ source: `grob-${target.sourceLayer}`, id: target.id }, state);
+        }
+        return setFeatureState(target, state);
+      };
+      const query = map.queryRenderedFeatures.bind(map);
+      map.queryRenderedFeatures = (geometry, options) => {
+        if (geometry && !Array.isArray(geometry) && !(geometry instanceof maplibregl.Point) && geometry.layers) {
+          [geometry, options] = [undefined, geometry];
+        }
+        if (options?.layers) {
+          options = { ...options, layers: options.layers.flatMap((id) => (map.getLayer(twin(id)) ? [id, twin(id)] : [id])) };
+        }
+        return geometry === undefined ? query(options) : query(geometry, options);
+      };
+    }
+
     function addLayers() {
       // Veil outside Germany: a frame around the country from the tiles
       // (exact border), the rest of the world as a plain rectangle.
@@ -1321,9 +1386,14 @@
       };
     }
 
+    // Long flights go faster, so a jump across the country takes about two
+    // seconds instead of six (20 km: 1.6 s, 100 km: 1.9 s, 600 km: 2.2 s).
     function flyToFeature(feature, options = {}) {
       const camera = cameraFor({ feature, ...options });
-      if (camera) map.flyTo({ ...camera, speed: 1.1, curve: 1.5 }, { byApp: true });
+      if (!camera) return;
+      const km = map.getCenter().distanceTo(maplibregl.LngLat.convert(camera.center)) / 1000;
+      const speed = 1.1 * (1 + 0.35 * Math.max(0, Math.log2(km / 20)));
+      map.flyTo({ ...camera, speed, curve: 1.5 }, { byApp: true });
     }
 
     // What the view is meant to frame at the current level, if anything.

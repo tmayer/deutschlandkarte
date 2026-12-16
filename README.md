@@ -58,6 +58,10 @@ Die Flächen stammen aus den **Verwaltungsgebieten 1:25 000 (VG25)** des BKG
 - `daten/karte.pmtiles`: Vektor-Kacheln mit den Formen aller Ebenen. Die Karte
   lädt per HTTP-Range-Anfrage nur die Kacheln im Bild, grob von weit weg, fein
   aus der Nähe.
+- `daten/uebersicht.json`: vereinfachte Formen der Länder, Regierungsbezirke
+  und Kreise (TopoJSON, etwa 300 KB gepackt). Bis Zoomstufe 10 zeichnet die
+  Karte diese Ebenen daraus statt aus den Kacheln; die Datei bleibt im
+  Speicher, so bleibt beim Herauszoomen und bei Sprüngen nichts leer.
 - `daten/gebiete.json`: Länder, Regierungsbezirke und Kreise (Name, Labelpunkt,
   Ausdehnung, Fläche, Kennzeichen), ohne Formen
 - `daten/gemeinden/<Land>.json`: dasselbe für die Gemeinden, pro Land nachgeladen
@@ -76,6 +80,7 @@ brew install gdal tippecanoe
 # VG25 laden und entpacken, z. B. nach ~/Documents/deutschlandkarte_rohdaten/vg25/
 #   https://daten.gdz.bkg.bund.de/produkte/vg/vg25_ebenen/aktuell/vg25.utm32s.gpkg.zip
 cd werkzeuge && npm install && node vg25_bauen.mjs [Pfad/zu/DE_VG25.gpkg]
+node uebersicht.mjs     # daten/uebersicht.json aus den Zwischendateien
 ```
 
 Danach die Einwohnerzahlen eintragen. Sie kommen aus dem Gemeindeverzeichnis
