@@ -21,6 +21,7 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   tiefer und bei einer Gemeinde ihren Platz im Kreis.
 - **Tastenkürzel (Desktop):** `↑` oder `Esc` eine Ebene hoch, `F` Suche,
   `H` ganz Deutschland, `D` Kennzeichen an/aus, `E` Einwohner-Modus,
+  `K` Kreisstädte an/aus,
   `I` Info-Feld auf/zu. `Leertaste` setzt hinter jeden Namen im Bild eine Zahl;
   die Zahl tippen springt dorthin wie ein Klick (ab 10 zweistellig, die zweite
   Ziffer innerhalb einer Sekunde). Nochmal `Leertaste` oder `Esc` blendet sie aus.
@@ -28,7 +29,8 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
 - **Kreisstädte:** Auf Kreisebene markiert ein Ring mit Punkt die Kreisstadt
   jedes Landkreises (immer sichtbar; ihr Name daneben, wo Platz ist; liegt der
   Kreisname auf der Stadt, rückt er direkt darüber oder darunter), auf
-  Gemeindeebene steht das Zeichen über ihrem Namen. Das
+  Gemeindeebene steht das Zeichen über ihrem Namen. Der Knopf mit dem
+  Ring (oder `K`) blendet die Markierung aus und wieder ein. Das
   Info-Feld eines Kreises nennt die Kreisstadt (mit Link), das einer
   Kreisstadt sagt „Kreisstadt“. Liegt der Sitz in einer kreisfreien Stadt
   nebenan (Landkreis Karlsruhe → Karlsruhe), steht das bei beiden.

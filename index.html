@@ -475,6 +475,7 @@
     <dl>
       <dt><kbd>D</kbd></dt><dd>Kfz-Kennzeichen an und aus</dd>
       <dt><kbd>E</kbd></dt><dd>Einwohner einfärben an und aus</dd>
+      <dt><kbd>K</kbd></dt><dd>Kreisstädte markieren an und aus</dd>
       <dt><kbd>I</kbd></dt><dd>Infofeld auf- und zuklappen</dd>
     </dl>
     <h3>Anspringen</h3>
@@ -546,6 +547,15 @@
       "icon-allow-overlap": true,
       "text-padding": 1,
     };
+    // Kreisstädte in the municipality names (sign above the name) and the
+    // county names moved onto their seat (above or below it); setSeats
+    // swaps them for the plain values.
+    const SEAT_ICON = ["case", ["==", ["get", "KS"], 1], "seat", ""];
+    const SEAT_OFFSET = ["case", ["==", ["get", "KS"], 1], ["literal", [0, 1.05]], ["literal", [0, 0]]];
+    const SEAT_ANCHORS = ["case",
+      ["==", ["get", "SH"], 1], ["literal", ["bottom", [0, -0.75]]],
+      ["==", ["get", "SH"], -1], ["literal", ["top", [0, 0.75]]],
+      fitEverywhere["text-variable-anchor-offset"]];
     const LEVELS = ["states", "districts", "counties", "municipalities"];
     const FILL = { states: "state-fill", districts: "district-fill", counties: "county-fill", municipalities: "muni-fill" };
     // All shapes come from one vector tile file (BKG VG25, © BKG, CC BY 4.0),
@@ -609,6 +619,7 @@
     const focus = { state: null, district: null, county: null, municipality: null };
     let hovered = null;
     let platesOn = false;
+    let seatsOn = true; // Kreisstädte marked, see setSeats
     let censusOn = false; // population mode
     let numbers = null; // jump numbers while on, see startNumbers
     const LABEL_DATA = {}; // label points without numbers, by source
@@ -675,6 +686,9 @@
           font-weight="800" font-size="9" fill="#1f2937">D</text>`),
       census: tile("#a8956b", `
         <path d="M6.5 18V13M10.2 18V9.5M13.9 18v-6M17.6 18V6.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`),
+      seat: tile("#6f9a9e", `
+        <circle cx="12" cy="12" r="6" fill="#fff" stroke="#1f2937" stroke-width="2"/>
+        <circle cx="12" cy="12" r="2.4" fill="#1f2937"/>`),
       help: tile("#9a8aa6", `
         <text x="12" y="17" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif"
           font-weight="800" font-size="14" fill="#fff">?</text>`),
@@ -692,6 +706,7 @@
           <button id="t-home" title="Ganz Deutschland (H)" aria-label="Ganz Deutschland">${ICONS.home}</button>
           <button id="t-plates" title="Kfz-Kennzeichen anzeigen (D)" aria-label="Kfz-Kennzeichen" aria-pressed="false">${ICONS.plate}</button>
           <button id="t-census" title="Einwohner einfärben (E)" aria-label="Einwohner einfärben" aria-pressed="false">${ICONS.census}</button>
+          <button id="t-seats" title="Kreisstädte ausblenden (K)" aria-label="Kreisstädte markieren" aria-pressed="true">${ICONS.seat}</button>
           <button id="t-up" title="Eine Ebene hoch (↑ oder Esc)" aria-label="Eine Ebene hoch">${ICONS.up}</button>
           <button id="t-help" class="desktop-only" title="Tastenkürzel (?)" aria-label="Tastenkürzel" aria-haspopup="dialog">${ICONS.help}</button>`;
         return el;
@@ -1174,10 +1189,7 @@
             "text-max-width": 7,
             ...fitEverywhere,
             // Names moved onto their Kreisstadt sit above or below its sign.
-            "text-variable-anchor-offset": ["case",
-              ["==", ["get", "SH"], 1], ["literal", ["bottom", [0, -0.75]]],
-              ["==", ["get", "SH"], -1], ["literal", ["top", [0, 0.75]]],
-              fitEverywhere["text-variable-anchor-offset"]],
+            "text-variable-anchor-offset": SEAT_ANCHORS,
             // Small areas first: they have the least room to move.
             "symbol-sort-key": ["get", "KM"],
           },
@@ -1275,8 +1287,8 @@
           "text-max-width": 7,
           "text-padding": 4,
           // Kreisstädte: the ring sign above the name, placed first.
-          "icon-image": ["case", ["==", ["get", "KS"], 1], "seat", ""],
-          "text-offset": ["case", ["==", ["get", "KS"], 1], ["literal", [0, 1.05]], ["literal", [0, 0]]],
+          "icon-image": SEAT_ICON,
+          "text-offset": SEAT_OFFSET,
           "symbol-sort-key": ["-", ["+", ["get", "KM"], ["*", ["get", "KS"], 100000]]],
         },
         paint: {
@@ -1701,7 +1713,7 @@
         $("title").textContent = "Deutschland";
         const total = [...byId.states.values()].reduce((sum, f) => sum + (f.properties.EW || 0), 0);
         text(`${people(total)} · 16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(municipalityCount)} Gemeinden`);
-        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>E</kbd> Einwohner, <kbd>I</kbd> Info auf/zu, <kbd>Leertaste</kbd> Zahlen zum Anspringen, <kbd>?</kbd> alle Tasten.</span>";
+        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>E</kbd> Einwohner, <kbd>K</kbd> Kreisstädte, <kbd>I</kbd> Info auf/zu, <kbd>Leertaste</kbd> Zahlen zum Anspringen, <kbd>?</kbd> alle Tasten.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;
         text("Gemeinde in ");
@@ -2156,7 +2168,8 @@
       });
 
       // Shortcuts on the map (not while typing): Esc or arrow up one level
-      // up, F search, H all of Germany, D plates and E population on and off, I info panel
+      // up, F search, H all of Germany, D plates, E population and K county
+      // seats on and off, I info panel
       // open and closed, space numbers on and off (then a number jumps to
       // its area), ? the list of all of them. Captured before the map, which
       // would pan with the arrow key.
@@ -2183,6 +2196,7 @@
           h: goHome,
           d: () => $("t-plates").click(),
           e: () => $("t-census").click(),
+          k: () => $("t-seats").click(),
           i: () => setSheetCollapsed(!sheetCollapsed),
         }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
         if (!act) return;
@@ -2214,6 +2228,7 @@
       $("t-up").onclick = goUp;
       $("t-plates").onclick = () => setPlates(!platesOn);
       $("t-census").onclick = () => setCensus(!censusOn);
+      $("t-seats").onclick = () => setSeats(!seatsOn);
       $("t-help").onclick = toggleKeys;
       $("keys").querySelector(".close").onclick = () => $("keys").close();
       // A click on the dimmed backdrop (outside the card) closes it too.
@@ -2566,6 +2581,18 @@
       box.append(Object.assign(document.createElement("div"), { textContent: heading, style: "margin-top: 10px; font-weight: 600" }), list);
     }
 
+    function setSeats(on) {
+      seatsOn = on;
+      $("t-seats").setAttribute("aria-pressed", String(on));
+      $("t-seats").title = on ? "Kreisstädte ausblenden (K)" : "Kreisstädte markieren (K)";
+      map.setLayoutProperty("muni-labels", "icon-image", on ? SEAT_ICON : "");
+      map.setLayoutProperty("muni-labels", "text-offset", on ? SEAT_OFFSET : ["literal", [0, 0]]);
+      for (const id of ["county-labels", "county-labels-d"]) {
+        map.setLayoutProperty(id, "text-variable-anchor-offset", on ? SEAT_ANCHORS : fitEverywhere["text-variable-anchor-offset"]);
+      }
+      applyLabelVisibility();
+    }
+
     function setPlates(on) {
       platesOn = on;
       $("t-plates").setAttribute("aria-pressed", String(on));
@@ -2591,17 +2618,18 @@
       const counties = activeLevel() !== "districts";
       set("county-labels", !plates && counties);
       set("county-labels-d", !plates);
-      set("seat-marks", !plates && counties);
-      set("seat-marks-d", !plates);
-      set("seat-names", !plates && counties);
-      set("seat-names-d", !plates);
+      const seats = seatsOn && !plates;
+      set("seat-marks", seats && counties);
+      set("seat-marks-d", seats);
+      set("seat-names", seats && counties);
+      set("seat-names-d", seats);
       set("county-plates", plates && counties);
       set("county-plates-few", plates && !counties);
       set("county-plates-d", plates);
       set("county-plates-top", plates);
       set("county-plates-all", plates);
       set("muni-labels", !plates);
-      set("seat-outside", !plates);
+      set("seat-outside", seatsOn && !plates);
       set("muni-plates", plates);
       set("muni-zones", plates);
     }
