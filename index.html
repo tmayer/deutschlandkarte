@@ -393,7 +393,6 @@
       .tools button svg { width: 26px; height: 26px; }
       .phone-only { display: block !important; }
       .tools button.phone-only { display: grid !important; }
-      .tools button.desktop-only { display: none; }
       /* Search opens as its own floating card next to the search button */
       #search-box {
         position: fixed;
@@ -694,9 +693,6 @@
       seat: tile("#6f9a9e", `
         <circle cx="12" cy="12" r="6" fill="#fff" stroke="#1f2937" stroke-width="2"/>
         <circle cx="12" cy="12" r="2.4" fill="#1f2937"/>`),
-      help: tile("#9a8aa6", `
-        <text x="12" y="17" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif"
-          font-weight="800" font-size="14" fill="#fff">?</text>`),
       up: tile("#8b8f96", `
         <path d="M12 17.5V7M7.6 11 12 6.6l4.4 4.4" fill="none" stroke="#fff" stroke-width="2.4"
           stroke-linecap="round" stroke-linejoin="round"/>`),
@@ -712,8 +708,7 @@
           <button id="t-plates" title="Kfz-Kennzeichen anzeigen (D)" aria-label="Kfz-Kennzeichen" aria-pressed="false">${ICONS.plate}</button>
           <button id="t-census" title="Einwohner einfärben (E)" aria-label="Einwohner einfärben" aria-pressed="false">${ICONS.census}</button>
           <button id="t-seats" title="Kreisstädte ausblenden (K)" aria-label="Kreisstädte markieren" aria-pressed="true">${ICONS.seat}</button>
-          <button id="t-up" title="Eine Ebene hoch (↑ oder Esc)" aria-label="Eine Ebene hoch">${ICONS.up}</button>
-          <button id="t-help" class="desktop-only" title="Tastenkürzel (?)" aria-label="Tastenkürzel" aria-haspopup="dialog">${ICONS.help}</button>`;
+          <button id="t-up" title="Eine Ebene hoch (↑ oder Esc)" aria-label="Eine Ebene hoch">${ICONS.up}</button>`;
         return el;
       }
       onRemove() {}
@@ -2234,7 +2229,6 @@
       $("t-plates").onclick = () => setPlates(!platesOn);
       $("t-census").onclick = () => setCensus(!censusOn);
       $("t-seats").onclick = () => setSeats(!seatsOn);
-      $("t-help").onclick = toggleKeys;
       $("keys").querySelector(".close").onclick = () => $("keys").close();
       // A click on the dimmed backdrop (outside the card) closes it too.
       $("keys").addEventListener("click", (e) => {

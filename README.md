@@ -25,7 +25,7 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   `I` Info-Feld auf/zu. `Leertaste` setzt hinter jeden Namen im Bild eine Zahl;
   die Zahl tippen springt dorthin wie ein Klick (ab 10 zweistellig, die zweite
   Ziffer innerhalb einer Sekunde). Nochmal `Leertaste` oder `Esc` blendet sie aus.
-  `?` (oder der ?-Knopf in der Leiste) zeigt alle Tastenkürzel in einem Fenster.
+  `?` zeigt alle Tastenkürzel in einem Fenster.
 - **Kreisstädte:** Auf Kreisebene markiert ein Ring mit Punkt die Kreisstadt
   jedes Landkreises (immer sichtbar; ihr Name daneben, wo Platz ist; liegt der
   Kreisname auf der Stadt, rückt er direkt darüber oder darunter), auf
