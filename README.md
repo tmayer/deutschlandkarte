@@ -25,6 +25,11 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   die Zahl tippen springt dorthin wie ein Klick (ab 10 zweistellig, die zweite
   Ziffer innerhalb einer Sekunde). Nochmal `Leertaste` oder `Esc` blendet sie aus.
   `?` (oder der ?-Knopf in der Leiste) zeigt alle Tastenkürzel in einem Fenster.
+- **Kreisstädte:** Auf Kreisebene markiert ein Ring mit Punkt die Kreisstadt
+  jedes Landkreises, auf Gemeindeebene steht das Zeichen über ihrem Namen. Das
+  Info-Feld eines Kreises nennt die Kreisstadt (mit Link), das einer
+  Kreisstadt sagt „Kreisstadt“. Liegt der Sitz in einer kreisfreien Stadt
+  nebenan (Landkreis Karlsruhe → Karlsruhe), steht das bei beiden.
 - **Info-Feld** mit Pfad (Deutschland › Land › Kreis), Fläche, Kfz-Kennzeichen
   und Wikipedia-Kurztext.
 - **Bekannt für:** Unter dem Wikipedia-Text stehen Persönlichkeiten (dort
@@ -105,6 +110,16 @@ in `daten/gemeinden/`). Das nähert die früheren Kreise nur grob an:
 
 ```bash
 python3 werkzeuge/kennzeichen_orte.py
+```
+
+Die Kreisstädte (Sitz jedes Landkreises, `SZ`/`SN`/`SP` in
+`daten/gebiete.json`, `KS` bei der Gemeinde) kommen aus Wikidata; fehlende
+oder doppelte Angaben sind im Skript festgelegt. Die Antwort wird in
+`../deutschlandkarte_rohdaten/kreissitze.csv` abgelegt und lässt sich als
+Argument wieder einlesen, falls der Abfragedienst drosselt:
+
+```bash
+python3 werkzeuge/kreissitze.py [../deutschlandkarte_rohdaten/kreissitze.csv]
 ```
 
 „Bekannt für“ kommt aus [Wikidata](https://www.wikidata.org) (CC0). Das Skript
