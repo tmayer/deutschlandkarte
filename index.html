@@ -284,9 +284,10 @@
     .tools button { display: grid; place-items: center; }
     .tools button svg { width: 21px; height: 21px; }
     .tools button:hover:not(:disabled) { background: #f3f4f6; }
-    /* Switches: on = the icon in full colour, off = grey and faint */
-    .tools button[aria-pressed="false"] svg { filter: grayscale(1); opacity: 0.4; }
-    .tools button[aria-pressed="false"]:hover svg { opacity: 0.7; }
+    /* Switches: on = the icon in full colour, off = grey and faint; the
+       house likewise, in colour only on the whole of Germany */
+    .tools button:is([aria-pressed="false"], .off) svg { filter: grayscale(1); opacity: 0.4; }
+    .tools button:is([aria-pressed="false"], .off):hover svg { opacity: 0.7; }
     .tools button:disabled { opacity: 0.35; cursor: default; }
     .phone-only { display: none !important; }
 
@@ -1952,7 +1953,11 @@
       document.querySelectorAll("#levels button").forEach((b) => b.classList.toggle("active", b.dataset.level === level));
       // "Bezirke" only where there are any.
       document.querySelector('#levels [data-level="districts"]').hidden = Boolean(focus.state) && !hasDistricts(focus.state);
-      $("t-up").disabled = !focus.state && map.getZoom() < Z1;
+      // On the whole of Germany: nothing higher up, and the house shows
+      // in colour like a switch that is on; elsewhere it is greyed out.
+      const home = !focus.state && map.getZoom() < Z1;
+      $("t-up").disabled = home;
+      $("t-home").classList.toggle("off", !home);
     }
 
     // ------------------------------------------------------------------
