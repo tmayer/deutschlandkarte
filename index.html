@@ -553,7 +553,10 @@
     // county names moved onto their seat (above or below it); setSeats
     // swaps them for the plain values.
     const SEAT_ICON = ["case", ["==", ["get", "KS"], 1], "seat", ""];
-    const SEAT_OFFSET = ["case", ["==", ["get", "KS"], 1], ["literal", [0, 1.05]], ["literal", [0, 0]]];
+    // Municipality names: on their point or, if taken, just beside it; a
+    // Kreisstadt's name stays under its sign.
+    const MUNI_ANCHORS = ["literal", ["center", [0, 0], "top", [0, 0.5], "bottom", [0, -0.5], "left", [0.5, 0], "right", [-0.5, 0]]];
+    const SEAT_OFFSET = ["case", ["==", ["get", "KS"], 1], ["literal", ["center", [0, 1.05]]], MUNI_ANCHORS];
     const SEAT_ANCHORS = ["case",
       ["==", ["get", "SH"], 1], ["literal", ["bottom", [0, -0.75]]],
       ["==", ["get", "SH"], -1], ["literal", ["top", [0, 0.75]]],
@@ -856,7 +859,7 @@
           features: counties.features.filter((f) => f.properties.SZ).map((f) => ({
             type: "Feature",
             properties: {
-              RS: f.properties.RS, GEN: f.properties.SN, KM: f.properties.KM,
+              RS: f.properties.RS, GEN: f.properties.SN, KM: f.properties.KM, EW: f.properties.EW || 0,
               IN: f.properties.SZ.startsWith(f.properties.RS) ? 1 : 0,
               // County name right at the sign and the same: no second name.
               SAME: seatShift(f) && f.properties.SN.startsWith(f.properties.GEN) ? 1 : 0,
@@ -1151,7 +1154,7 @@
             "text-size": size(6, 9, 9, 11.5),
             "text-variable-anchor-offset": ["literal", ["left", [0.75, 0], "right", [-0.75, 0], "top", [0, 0.7], "bottom", [0, -0.7]]],
             "text-max-width": 8,
-            "symbol-sort-key": ["-", ["get", "KM"]],
+            "symbol-sort-key": ["-", ["get", "EW"]],
           },
           paint: { ...halo, "text-color": "#374151", "text-opacity": band(from, Z2, 1) },
         });
@@ -1175,7 +1178,8 @@
       }
       // County names, twice: once for states without districts (from Z1)
       // and once for states with districts (from ZK). Hidden labels still
-      // take up room, so they get their own min zoom.
+      // take up room, so they get their own min zoom. As many as there is
+      // room for, the most populous first; zooming in makes room for more.
       for (const [suffix, filter, from] of [["", ["!", inDistrictState], Z1], ["-d", inDistrictState, ZK]]) {
         map.addLayer({
           id: `county-labels${suffix}`, type: "symbol", source: "county-labels", filter,
@@ -1185,11 +1189,10 @@
             "text-font": FONT_BOLD,
             "text-size": areaSize(6, 10, 9, 13.5),
             "text-max-width": 7,
-            ...fitEverywhere,
+            "text-padding": 2,
             // Names moved onto their Kreisstadt sit above or below its sign.
             "text-variable-anchor-offset": SEAT_ANCHORS,
-            // Small areas first: they have the least room to move.
-            "symbol-sort-key": ["get", "KM"],
+            "symbol-sort-key": ["-", ["get", "EW"]],
           },
           paint: { ...halo, "text-opacity": band(from, Z2, 1) },
         });
@@ -1197,13 +1200,14 @@
       // County plates on every level. On the Germany and state levels and
       // where Z1 is still district level, only the plates of the most
       // populous counties (wide padding, largest first); on county level
-      // every county's plate, like the names.
+      // as many as there is room for, like the names, largest first too.
       // Added finer level first: symbols are placed top layer first, so where
-      // two levels cross-fade, the coarser one (fewer plates, no overlap)
-      // gets its spots before the finer one, which may overlap, takes them.
+      // two levels cross-fade, the coarser one (fewer plates) gets its spots
+      // before the finer one takes them.
+      const roomFor = { "text-variable-anchor-offset": fitEverywhere["text-variable-anchor-offset"], "text-padding": 2 };
       for (const [id, filter, from, to, fit] of [
-        ["county-plates-d", inDistrictState, ZK, Z2, fitEverywhere],
-        ["county-plates", ["!", inDistrictState], Z1, Z2, fitEverywhere],
+        ["county-plates-d", inDistrictState, ZK, Z2, roomFor],
+        ["county-plates", ["!", inDistrictState], Z1, Z2, roomFor],
         ["county-plates-top", inDistrictState, Z1, ZK, { "text-padding": 22 }],
         // States without districts next to a district view: the same
         // selection of the largest counties, see applyLabelVisibility.
@@ -1284,10 +1288,11 @@
           "text-size": size(9, 11.5, 12, 14, 15, 16),
           "text-max-width": 7,
           "text-padding": 4,
-          // Kreisstädte: the ring sign above the name, placed first.
+          // As many names as there is room for, the most populous first;
+          // Kreisstädte (the ring sign above the name) before all others.
           "icon-image": SEAT_ICON,
-          "text-offset": SEAT_OFFSET,
-          "symbol-sort-key": ["-", ["+", ["get", "KM"], ["*", ["get", "KS"], 100000]]],
+          "text-variable-anchor-offset": SEAT_OFFSET,
+          "symbol-sort-key": ["-", ["+", ["get", "EW"], ["*", ["get", "KS"], 1e8]]],
         },
         paint: {
           ...halo,
@@ -2587,7 +2592,7 @@
       $("t-seats").setAttribute("aria-pressed", String(on));
       $("t-seats").title = on ? "Kreisstädte ausblenden (K)" : "Kreisstädte markieren (K)";
       map.setLayoutProperty("muni-labels", "icon-image", on ? SEAT_ICON : "");
-      map.setLayoutProperty("muni-labels", "text-offset", on ? SEAT_OFFSET : ["literal", [0, 0]]);
+      map.setLayoutProperty("muni-labels", "text-variable-anchor-offset", on ? SEAT_OFFSET : MUNI_ANCHORS);
       for (const id of ["county-labels", "county-labels-d"]) {
         map.setLayoutProperty(id, "text-variable-anchor-offset", on ? SEAT_ANCHORS : fitEverywhere["text-variable-anchor-offset"]);
       }

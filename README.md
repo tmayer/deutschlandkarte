@@ -46,14 +46,16 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
 - **Ortsteile:** Bei einer Gemeinde stehen ihre Dörfer und Stadtteile mit
   eigenem Wikipedia-Artikel (die bekanntesten zuerst); ein Klick zeigt den
   Kurztext, etwa Steinsfurt bei Sinsheim.
-- **Alle Namen sichtbar:** Landes-, Bezirks- und Kreisnamen weichen bei Platzmangel neben
-  ihren Punkt aus, kleine Gebiete bekommen kleinere Schrift; notfalls
-  überlappen sie, statt zu fehlen.
+- **Namen nach Einwohnern:** Länder- und Bezirksnamen stehen immer alle. Kreis- und
+  Gemeindenamen stehen so viele, wie Platz haben, die einwohnerstärksten zuerst
+  (Kreisstädte vor den anderen Gemeinden); beim Hineinzoomen kommen weitere dazu.
+  Bei Platzmangel weichen Namen neben ihren Punkt aus, kleine Gebiete bekommen
+  kleinere Schrift.
 - **Suche** über alle Länder, Kreise, Gemeinden und Ortsteile (auch „Muenchen“ findet München).
   Ein Ortsteil führt zu seiner Gemeinde und zeigt dort seinen Kurztext.
 - **Kennzeichen-Modus** zeigt die Kreise als Nummernschilder, alle gleich groß.
   Auf Deutschland-, Landes- und Bezirksebene erst die einwohnerstärksten Kreise
-  (statt der Ländernamen), ab Kreisebene alle.
+  (statt der Ländernamen), ab Kreisebene so viele, wie Platz haben.
   Auf Gemeindeebene stehen Altkennzeichen an ihrem Ort, und die Gebiete der
   Kennzeichen eines Kreises sind unterschiedlich dunkel getönt.
 - Die Kartenposition steht in der URL und lässt sich teilen.
