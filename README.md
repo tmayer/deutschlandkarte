@@ -58,6 +58,11 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   (statt der Ländernamen), ab Kreisebene so viele, wie Platz haben.
   Auf Gemeindeebene stehen Altkennzeichen an ihrem Ort, und die Gebiete der
   Kennzeichen eines Kreises sind unterschiedlich dunkel getönt.
+- **Postleitzahlen und Vorwahlen** (Brief- und Telefon-Knopf oder `P`/`V`) zeigen
+  statt der Namen die PLZ bzw. die Haupt-Vorwahl jeder Gemeinde, die
+  einwohnerstärksten zuerst, so viele, wie Platz haben. Bis zur Gemeindeebene
+  steht jede PLZ und Vorwahl nur einmal (bei ihrer größten Gemeinde). Das
+  Infofeld einer Gemeinde nennt beide.
 - Die Kartenposition steht in der URL und lässt sich teilen.
 - Hintergrundkarte: [OpenFreeMap](https://openfreemap.org) (kostenlos, ohne Schlüssel).
 - Grenzen: VG25 des BKG, auch aus der Nähe passend zu den Straßen.
@@ -126,6 +131,19 @@ Argument wieder einlesen, falls der Abfragedienst drosselt:
 
 ```bash
 python3 werkzeuge/kreissitze.py [../deutschlandkarte_rohdaten/kreissitze.csv]
+```
+
+Postleitzahlen und Vorwahlen der Gemeinden (`PZ`/`VW` in
+`daten/gemeinden/NN.json`, dazu `daten/codes.json` für die Karte) kommen aus
+Wikidata (CC0). Welche von mehreren Vorwahlen die Haupt-Vorwahl ist, entscheidet
+der Name des Ortsnetzes im Vorwahlverzeichnis der
+[Bundesnetzagentur](https://www.bundesnetzagentur.de/DE/Fachthemen/Telekommunikation/Nummerierung/ONRufnr/Einteilung_ONB/artikel.html)
+(`Vorwahlverzeichnis_ONB.zip`, entpackt in `../deutschlandkarte_rohdaten/bnetza/`).
+Die Wikidata-Antwort liegt in `../deutschlandkarte_rohdaten/codes.csv`. Nach
+`vg25_bauen.mjs` ausführen:
+
+```bash
+python3 werkzeuge/vorwahlen_plz.py [../deutschlandkarte_rohdaten/codes.csv]
 ```
 
 „Bekannt für“ kommt aus [Wikidata](https://www.wikidata.org) (CC0). Das Skript

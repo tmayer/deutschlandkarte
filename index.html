@@ -476,6 +476,8 @@
     <h3>Anzeigen</h3>
     <dl>
       <dt><kbd>D</kbd></dt><dd>Kfz-Kennzeichen an und aus</dd>
+      <dt><kbd>P</kbd></dt><dd>Postleitzahlen an und aus</dd>
+      <dt><kbd>V</kbd></dt><dd>Telefonvorwahlen an und aus</dd>
       <dt><kbd>E</kbd></dt><dd>Einwohner einfärben an und aus</dd>
       <dt><kbd>K</kbd></dt><dd>Kreisstädte markieren an und aus</dd>
       <dt><kbd>I</kbd></dt><dd>Infofeld auf- und zuklappen</dd>
@@ -624,6 +626,7 @@
     const focus = { state: null, district: null, county: null, municipality: null };
     let hovered = null;
     let platesOn = false;
+    let codeMode = null; // "plz" or "vw" while postal or dialing codes replace the names
     let seatsOn = true; // Kreisstädte marked, see setSeats
     let censusOn = false; // population mode
     let numbers = null; // jump numbers while on, see startNumbers
@@ -689,6 +692,11 @@
         <ellipse cx="12" cy="12" rx="8.2" ry="5.8" fill="#fff" stroke="#1f2937" stroke-width="1.4"/>
         <text x="12" y="15.2" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif"
           font-weight="800" font-size="9" fill="#1f2937">D</text>`),
+      plz: tile("#a87f96", `
+        <rect x="5" y="7.5" width="14" height="9.5" rx="1.4" fill="#fff"/>
+        <path d="m5.6 8.2 6.4 5 6.4-5" fill="none" stroke="#a87f96" stroke-width="1.6" stroke-linejoin="round"/>`),
+      vw: tile("#7d9a72", `
+        <path d="M8.6 5.6c.5-.3 1.1-.2 1.4.3l1.3 2.3c.3.5.1 1.1-.3 1.4l-1 .7c.6 1.7 1.8 3 3.4 3.8l.8-.9c.4-.4 1-.5 1.5-.2l2.2 1.4c.5.3.6.9.3 1.4l-.9 1.4c-.5.8-1.5 1.1-2.4.8-4.2-1.4-7.2-4.8-8.1-9-.2-.9.2-1.8 1-2.2z" fill="#fff"/>`),
       census: tile("#a8956b", `
         <path d="M6.5 18V13M10.2 18V9.5M13.9 18v-6M17.6 18V6.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`),
       seat: tile("#6f9a9e", `
@@ -707,6 +715,8 @@
           <button id="t-search" class="phone-only" title="Suchen (F)" aria-label="Suchen" aria-expanded="false" aria-controls="search-box">${ICONS.search}</button>
           <button id="t-home" title="Ganz Deutschland (H)" aria-label="Ganz Deutschland">${ICONS.home}</button>
           <button id="t-plates" title="Kfz-Kennzeichen anzeigen (D)" aria-label="Kfz-Kennzeichen" aria-pressed="false">${ICONS.plate}</button>
+          <button id="t-plz" title="Postleitzahlen anzeigen (P)" aria-label="Postleitzahlen" aria-pressed="false">${ICONS.plz}</button>
+          <button id="t-vw" title="Telefonvorwahlen anzeigen (V)" aria-label="Telefonvorwahlen" aria-pressed="false">${ICONS.vw}</button>
           <button id="t-census" title="Einwohner einfärben (E)" aria-label="Einwohner einfärben" aria-pressed="false">${ICONS.census}</button>
           <button id="t-seats" title="Kreisstädte ausblenden (K)" aria-label="Kreisstädte markieren" aria-pressed="true">${ICONS.seat}</button>
           <button id="t-up" title="Eine Ebene hoch (↑ oder Esc)" aria-label="Eine Ebene hoch">${ICONS.up}</button>`;
@@ -751,6 +761,11 @@
       });
 
       map.addImage("seat", makeSeatImage(), { pixelRatio: 2 });
+      for (const [mode, colour] of Object.entries(CODE_COLOURS)) {
+        map.addImage(`code-${mode}`, makeCodeImage(colour), {
+          pixelRatio: 2, stretchX: [[14, 50]], stretchY: [[14, 18]], content: [10, 6, 54, 26],
+        });
+      }
 
       // The panel has its final size only now; fit Germany around it again.
       renderPanel();
@@ -848,7 +863,10 @@
       for (const [id, features] of [["state-labels", states.features], ["district-labels", districts.features],
         ["county-labels", counties.features], ["muni-labels", []]]) {
         LABEL_DATA[id] = labelPoints(features);
-        map.addSource(id, { type: "geojson", data: LABEL_DATA[id] });
+        // MapLibre ranks labels (symbol-sort-key) only within a tile: the
+        // coarse levels keep all of Germany in one tile (zoom 2, still
+        // about a kilometre exact), so the most populous win everywhere.
+        map.addSource(id, { type: "geojson", data: LABEL_DATA[id], ...(id === "muni-labels" ? {} : { maxzoom: 2 }) });
       }
       // Kreisstädte (werkzeuge/kreissitze.py). IN = 0: the seat is a
       // kreisfreie Stadt next door (Alb-Donau-Kreis -> Ulm), named by its own label.
@@ -1312,6 +1330,72 @@
         },
         paint: { "text-color": "#1a1a1a", "text-opacity": muniFade, "icon-opacity": muniFade },
       });
+
+      // Postal and dialing codes (P and V keys, see setCodes) instead of the
+      // names, the most populous municipalities first. Up to Z2 each code
+      // once (at its largest municipality), from Z2 on
+      // every municipality's, as many as there is room for.
+      // The coarse one in a single tile, see addSources.
+      map.addSource("codes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addSource("codes-coarse", { type: "geojson", data: { type: "FeatureCollection", features: [] }, maxzoom: 2 });
+      for (const [id, source, range, padding] of [
+        ["codes-few", "codes-coarse", { maxzoom: Z2 }, ["interpolate", ["linear"], ["zoom"], Z1 - 1, 6, Z2, 4]],
+        ["codes-all", "codes", { minzoom: Z2 }, 3],
+      ]) {
+        map.addLayer({
+          id, type: "symbol", source, ...range,
+          layout: {
+            visibility: "none",
+            "text-field": ["get", "P"],
+            "text-font": FONT_BOLD,
+            "text-size": window.matchMedia("(max-width: 700px)").matches ? 13 : 12,
+            "text-letter-spacing": 0.04,
+            "icon-image": "code-plz",
+            "icon-text-fit": "both",
+            "icon-text-fit-padding": [2, 5, 1, 5],
+            "text-padding": padding,
+            "symbol-sort-key": ["-", ["get", "EW"]],
+          },
+          paint: { "text-color": "#1a1a1a" },
+        });
+      }
+    }
+
+    // Box behind a postal or dialing code: white with a coloured rim,
+    // stretched around the text.
+    const CODE_COLOURS = { plz: "#a87f96", vw: "#6b8a60" };
+    function makeCodeImage(colour) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 32;
+      const ctx = canvas.getContext("2d");
+      ctx.beginPath();
+      ctx.roundRect(2, 2, 60, 28, 8);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = colour;
+      ctx.stroke();
+      return ctx.getImageData(0, 0, 64, 32);
+    }
+
+    // The codes of all municipalities (werkzeuge/vorwahlen_plz.py), loaded
+    // when a code mode is first switched on.
+    let codesRequest = null;
+    function loadCodes() {
+      codesRequest ??= fetch(`daten/codes.json?v=${VERSION}`).then((r) => r.json()).then((rows) => {
+        const data = {
+          type: "FeatureCollection",
+          features: rows.map(([RS, lon, lat, EW, P, V, PO, VO]) => ({
+            type: "Feature",
+            properties: { RS, EW, P, V, PO, VO },
+            geometry: { type: "Point", coordinates: [lon, lat] },
+          })),
+        };
+        map.getSource("codes").setData(data);
+        map.getSource("codes-coarse").setData({ ...data, features: data.features.filter((f) => f.properties.PO || f.properties.VO) });
+      });
+      return codesRequest;
     }
 
     // License plate background, drawn once and stretched around the text:
@@ -1716,7 +1800,7 @@
         $("title").textContent = "Deutschland";
         const total = [...byId.states.values()].reduce((sum, f) => sum + (f.properties.EW || 0), 0);
         text(`${people(total)} · 16 Länder · ${fmt.format(byId.counties.size)} Kreise · ${fmt.format(municipalityCount)} Gemeinden`);
-        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>E</kbd> Einwohner, <kbd>K</kbd> Kreisstädte, <kbd>I</kbd> Info auf/zu, <kbd>Leertaste</kbd> Zahlen zum Anspringen, <kbd>?</kbd> alle Tasten.</span>";
+        $("hint").innerHTML = "Zoome hinein oder klicke auf eine Fläche: Je näher du kommst, desto feiner wird die Einteilung – von Ländern über Regierungsbezirke und Kreise bis zu den Gemeinden.<span class=\"desktop-only\"> Tasten: <kbd>↑</kbd> eine Ebene hoch, <kbd>F</kbd> Suche, <kbd>H</kbd> ganz Deutschland, <kbd>D</kbd> Kennzeichen, <kbd>P</kbd> Postleitzahlen, <kbd>V</kbd> Vorwahlen, <kbd>E</kbd> Einwohner, <kbd>K</kbd> Kreisstädte, <kbd>I</kbd> Info auf/zu, <kbd>Leertaste</kbd> Zahlen zum Anspringen, <kbd>?</kbd> alle Tasten.</span>";
       } else if (current === municipality) {
         $("title").textContent = municipality.properties.GEN;
         text("Gemeinde in ");
@@ -1728,6 +1812,8 @@
         plates = (county?.properties.KFZ || "").split(/\s+/).filter(Boolean)
           .sort((a, b) => (b === own) - (a === own));
         wikiTitle = municipality.properties.WI || null;
+        const codes = codeLine(municipality.properties);
+        if (codes) meta.push(codes);
         const seatOf = byId.counties.get(municipality.properties.KS);
         if (seatOf) {
           // The county is named in the line above; a seat outside it is not.
@@ -2202,6 +2288,8 @@
           f: () => setSearchOpen(true),
           h: goHome,
           d: () => $("t-plates").click(),
+          p: () => $("t-plz").click(),
+          v: () => $("t-vw").click(),
           e: () => $("t-census").click(),
           k: () => $("t-seats").click(),
           i: () => setSheetCollapsed(!sheetCollapsed),
@@ -2234,6 +2322,8 @@
       $("t-search").onclick = () => setSearchOpen(!document.body.classList.contains("search-open"));
       $("t-up").onclick = goUp;
       $("t-plates").onclick = () => setPlates(!platesOn);
+      $("t-plz").onclick = () => setCodes(codeMode === "plz" ? null : "plz");
+      $("t-vw").onclick = () => setCodes(codeMode === "vw" ? null : "vw");
       $("t-census").onclick = () => setCensus(!censusOn);
       $("t-seats").onclick = () => setSeats(!seatsOn);
       $("keys").querySelector(".close").onclick = () => $("keys").close();
@@ -2433,7 +2523,7 @@
       const current = numbers = { level, source, numOf: new Map(), byNum: new Map(), typed: "", timer: null };
       // Names instead of plates; they must be drawn before they can be found.
       applyLabelVisibility();
-      if (platesOn && !previous) await map.once("idle");
+      if ((platesOn || codeMode) && !previous) await map.once("idle");
       if (numbers !== current) return;
 
       // The names in the free part of the screen (not under the panel),
@@ -2599,14 +2689,53 @@
       applyLabelVisibility();
     }
 
+    // "PLZ 88400 · Vorwahl 07351"; many postal codes as their span and
+    // count, further dialing codes (parts of the municipality in another
+    // Ortsnetz) behind the main one.
+    function codeLine({ PZ, VW }) {
+      const parts = [];
+      if (PZ?.length) {
+        const ends = PZ.flatMap((code) => code.split("–")).sort();
+        const count = PZ.reduce((n, code) => n + (code.includes("–") ? 2 : 1), 0);
+        parts.push(PZ.length <= 3 ? `PLZ ${PZ.join(", ")}`
+          : `PLZ ${ends[0]} bis ${ends[ends.length - 1]} (${count > PZ.length ? "über " : ""}${PZ.length} Postleitzahlen)`);
+      }
+      if (VW?.length) {
+        parts.push(`Vorwahl ${VW[0]}${VW.length > 1 ? ` (teils auch ${VW.slice(1).join(", ")})` : ""}`);
+      }
+      return parts.join(" · ");
+    }
+
+    function setCodes(mode) {
+      codeMode = mode;
+      if (mode && platesOn) setPlates(false);
+      for (const [id, own, name] of [["t-plz", "plz", "Postleitzahlen"], ["t-vw", "vw", "Telefonvorwahlen"]]) {
+        $(id).setAttribute("aria-pressed", String(mode === own));
+        $(id).title = `${mode === own ? "Namen" : name} anzeigen (${own === "plz" ? "P" : "V"})`;
+      }
+      if (mode) {
+        loadCodes();
+        const field = mode === "plz" ? "P" : "V";
+        for (const id of ["codes-few", "codes-all"]) {
+          map.setLayoutProperty(id, "text-field", ["get", field]);
+          map.setLayoutProperty(id, "icon-image", `code-${mode}`);
+        }
+        map.setFilter("codes-few", ["==", ["get", `${field}O`], 1]);
+        map.setFilter("codes-all", ["!=", ["get", field], ""]);
+      }
+      applyLabelVisibility();
+    }
+
     function setPlates(on) {
       platesOn = on;
+      if (on && codeMode) setCodes(null);
       $("t-plates").setAttribute("aria-pressed", String(on));
       $("t-plates").title = on ? "Namen anzeigen (D)" : "Kfz-Kennzeichen anzeigen (D)";
       applyLabelVisibility();
     }
 
-    // In plate mode the plates replace the names on every level. While the
+    // In plate mode the plates replace the names on every level, in the
+    // code modes the postal or dialing codes. While the
     // view is on district level (a state with districts in focus), the
     // neighbouring states without districts show no county names and only
     // the plates of their largest counties, as dense as the district view.
@@ -2619,12 +2748,16 @@
       };
       // While the numbers are on, the names (which carry them) show instead.
       const plates = platesOn && !numbers;
-      set("state-labels", !plates);
-      set("district-labels", !plates);
+      const codes = Boolean(codeMode) && !numbers;
+      const names = !plates && !codes;
+      set("codes-few", codes);
+      set("codes-all", codes);
+      set("state-labels", names);
+      set("district-labels", names);
       const counties = activeLevel() !== "districts";
-      set("county-labels", !plates && counties);
-      set("county-labels-d", !plates);
-      const seats = seatsOn && !plates;
+      set("county-labels", names && counties);
+      set("county-labels-d", names);
+      const seats = seatsOn && names;
       set("seat-marks", seats && counties);
       set("seat-marks-d", seats);
       set("seat-names", seats && counties);
@@ -2634,8 +2767,8 @@
       set("county-plates-d", plates);
       set("county-plates-top", plates);
       set("county-plates-all", plates);
-      set("muni-labels", !plates);
-      set("seat-outside", seatsOn && !plates);
+      set("muni-labels", names);
+      set("seat-outside", seats);
       set("muni-plates", plates);
       set("muni-zones", plates);
     }
