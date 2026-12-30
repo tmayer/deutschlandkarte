@@ -1332,14 +1332,17 @@
       });
 
       // Postal and dialing codes (P and V keys, see setCodes) instead of the
-      // names, the most populous municipalities first. Up to Z2 each code
-      // once (at its largest municipality), from Z2 on
-      // every municipality's, as many as there is room for.
-      // The coarse one in a single tile, see addSources.
+      // names. Up to Z2 the regions whose codes share their first digits
+      // ("7…", "70…", "705…"; "07…", "071…", "0711"), one more digit per
+      // level; from Z2 on every municipality's own code, as many as there
+      // is room for, the most populous first.
+      // The regions in a single tile, see addSources.
       map.addSource("codes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      map.addSource("codes-coarse", { type: "geojson", data: { type: "FeatureCollection", features: [] }, maxzoom: 2 });
+      map.addSource("code-regions", { type: "geojson", data: { type: "FeatureCollection", features: [] }, maxzoom: 2 });
       for (const [id, source, range, padding] of [
-        ["codes-few", "codes-coarse", { maxzoom: Z2 }, ["interpolate", ["linear"], ["zoom"], Z1 - 1, 6, Z2, 4]],
+        ["codes-1", "code-regions", { maxzoom: Z1 }, 4],
+        ["codes-2", "code-regions", { minzoom: Z1, maxzoom: ZK }, 4],
+        ["codes-3", "code-regions", { minzoom: ZK, maxzoom: Z2 }, 4],
         ["codes-all", "codes", { minzoom: Z2 }, 3],
       ]) {
         map.addLayer({
@@ -1383,17 +1386,16 @@
     // when a code mode is first switched on.
     let codesRequest = null;
     function loadCodes() {
-      codesRequest ??= fetch(`daten/codes.json?v=${VERSION}`).then((r) => r.json()).then((rows) => {
-        const data = {
+      const point = (properties, lon, lat) => ({ type: "Feature", properties, geometry: { type: "Point", coordinates: [lon, lat] } });
+      codesRequest ??= fetch(`daten/codes.json?v=${VERSION}`).then((r) => r.json()).then(({ m, g }) => {
+        map.getSource("codes").setData({
           type: "FeatureCollection",
-          features: rows.map(([RS, lon, lat, EW, P, V, PO, VO]) => ({
-            type: "Feature",
-            properties: { RS, EW, P, V, PO, VO },
-            geometry: { type: "Point", coordinates: [lon, lat] },
-          })),
-        };
-        map.getSource("codes").setData(data);
-        map.getSource("codes-coarse").setData({ ...data, features: data.features.filter((f) => f.properties.PO || f.properties.VO) });
+          features: m.map(([RS, lon, lat, EW, P, V]) => point({ RS, EW, P, V }, lon, lat)),
+        });
+        map.getSource("code-regions").setData({
+          type: "FeatureCollection",
+          features: g.map(([K, L, T, lon, lat, EW]) => point({ K, L, T, EW }, lon, lat)),
+        });
       });
       return codesRequest;
     }
@@ -2706,6 +2708,7 @@
       return parts.join(" · ");
     }
 
+    const CODE_LAYERS = ["codes-1", "codes-2", "codes-3", "codes-all"];
     function setCodes(mode) {
       codeMode = mode;
       if (mode && platesOn) setPlates(false);
@@ -2716,11 +2719,12 @@
       if (mode) {
         loadCodes();
         const field = mode === "plz" ? "P" : "V";
-        for (const id of ["codes-few", "codes-all"]) {
-          map.setLayoutProperty(id, "text-field", ["get", field]);
-          map.setLayoutProperty(id, "icon-image", `code-${mode}`);
+        for (const id of CODE_LAYERS) map.setLayoutProperty(id, "icon-image", `code-${mode}`);
+        for (const level of [1, 2, 3]) {
+          map.setLayoutProperty(`codes-${level}`, "text-field", ["get", "T"]);
+          map.setFilter(`codes-${level}`, ["all", ["==", ["get", "K"], field], ["==", ["get", "L"], level]]);
         }
-        map.setFilter("codes-few", ["==", ["get", `${field}O`], 1]);
+        map.setLayoutProperty("codes-all", "text-field", ["get", field]);
         map.setFilter("codes-all", ["!=", ["get", field], ""]);
       }
       applyLabelVisibility();
@@ -2750,8 +2754,7 @@
       const plates = platesOn && !numbers;
       const codes = Boolean(codeMode) && !numbers;
       const names = !plates && !codes;
-      set("codes-few", codes);
-      set("codes-all", codes);
+      for (const id of CODE_LAYERS) set(id, codes);
       set("state-labels", names);
       set("district-labels", names);
       const counties = activeLevel() !== "districts";

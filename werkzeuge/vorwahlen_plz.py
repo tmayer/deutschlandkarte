@@ -8,10 +8,13 @@ municipality with a Gemeindeschlüssel (P439). Writes
 - PZ = its postal codes (single codes and ranges like "10115–14199") and
   VW = its dialing codes, the main one first, to each municipality in
   daten/gemeinden/NN.json,
-- daten/codes.json: one row per municipality for the map's code modes,
-  [RS, lon, lat, EW, postal label, main dialing code, P, V], where P and V
-  are 1 if it is the most populous municipality with that label or code
-  (the coarser zoom levels show each code only once).
+- daten/codes.json for the map's code modes: "m", one row per
+  municipality, [RS, lon, lat, EW, postal label, main dialing code], and
+  "g", the regions sharing the first digits of their code for the coarser
+  zoom levels, [P or V, level, label like "70…", lon, lat, EW]: postal
+  codes by their first 1, 2 and 3 digits, dialing codes by "0" and their
+  first 1, 2 and 3 digits after it. The label sits at the centre of its
+  municipalities, weighted by the root of their population.
 
 Old four-digit codes (before 1993), "W-"/"O-" codes and blank values are
 dropped; dialing codes without their leading 0 get it back. The main
@@ -143,6 +146,30 @@ def postal_label(codes):
     return low if low == high else f"{low}–{high}"
 
 
+def regions(rows):
+    """[kind, level, label, lon, lat, EW] of the regions whose codes share
+    their first digits, most populous first."""
+    members = collections.defaultdict(list)
+    for _, lon, lat, ew, label, main in rows:
+        for kind, code, start in (("P", label[:5], 0), ("V", main, 1)):
+            if not code:
+                continue
+            for level in (1, 2, 3):
+                prefix = code[:start + level]
+                members[kind, level, prefix].append((lon, lat, ew, code))
+    groups = []
+    for (kind, level, prefix), items in members.items():
+        weights = [max(1, ew) ** 0.5 for _, _, ew, _ in items]
+        total = sum(weights)
+        lon = sum(w * i[0] for w, i in zip(weights, items)) / total
+        lat = sum(w * i[1] for w, i in zip(weights, items)) / total
+        whole = all(i[3] == prefix for i in items)
+        groups.append([kind, level, prefix if whole else prefix + "…",
+                       round(lon, 4), round(lat, 4), sum(i[2] for i in items)])
+    groups.sort(key=lambda g: -g[5])
+    return groups
+
+
 def main():
     if len(sys.argv) > 1:
         with open(sys.argv[1]) as f:
@@ -185,22 +212,23 @@ def main():
         if dialing_codes:
             m["VW"] = sorted(dialing_codes, key=lambda c: (name_match(c, name, nets), len(c), c))
 
-    rows, labels, mains = [], set(), set()
+    rows = []
     for m in municipalities:
         label = postal_label(m["PZ"]) if "PZ" in m else ""
         main = m["VW"][0] if "VW" in m else ""
-        rows.append([m["RS"], *m["LP"], m.get("EW", 0), label, main,
-                     int(bool(label) and label not in labels), int(bool(main) and main not in mains)])
-        labels.add(label)
-        mains.add(main)
+        rows.append([m["RS"], *m["LP"], m.get("EW", 0), label, main])
+    groups = regions(rows)
 
     for path, items in files.items():
         with open(path, "w") as f:
             json.dump(items, f, ensure_ascii=False, separators=(",", ":"))
     with open(os.path.join(DATA, "codes.json"), "w") as f:
-        json.dump(rows, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"m": rows, "g": groups}, f, ensure_ascii=False, separators=(",", ":"))
     with_postal = sum(1 for m in municipalities if "PZ" in m)
     with_dialing = sum(1 for m in municipalities if "VW" in m)
+    for kind in "PV":
+        counts = collections.Counter(g[1] for g in groups if g[0] == kind)
+        print(f"{kind}-Regionen je Stufe: {dict(sorted(counts.items()))}")
     print(f"{len(municipalities)} Gemeinden: {with_postal} mit PLZ, {with_dialing} mit Vorwahl")
 
 

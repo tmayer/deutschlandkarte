@@ -59,9 +59,10 @@ Interaktive Karte von Deutschland mit Bundesländern, Regierungsbezirken, Kreise
   Auf Gemeindeebene stehen Altkennzeichen an ihrem Ort, und die Gebiete der
   Kennzeichen eines Kreises sind unterschiedlich dunkel getönt.
 - **Postleitzahlen und Vorwahlen** (Brief- und Telefon-Knopf oder `P`/`V`) zeigen
-  statt der Namen die PLZ bzw. die Haupt-Vorwahl jeder Gemeinde, die
-  einwohnerstärksten zuerst, so viele, wie Platz haben. Bis zur Gemeindeebene
-  steht jede PLZ und Vorwahl nur einmal (bei ihrer größten Gemeinde). Das
+  statt der Namen die Gebiete mit gleichen Anfangsziffern: in der
+  Gesamtansicht `7…` bzw. `07…`, mit jeder Zoomstufe eine Ziffer mehr
+  (`70…`, `705…`), auf Gemeindeebene die PLZ bzw. Haupt-Vorwahl jeder
+  Gemeinde, die einwohnerstärksten zuerst, so viele, wie Platz haben. Das
   Infofeld einer Gemeinde nennt beide.
 - Die Kartenposition steht in der URL und lässt sich teilen.
 - Hintergrundkarte: [OpenFreeMap](https://openfreemap.org) (kostenlos, ohne Schlüssel).
